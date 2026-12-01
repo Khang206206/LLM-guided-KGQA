@@ -1,0 +1,17 @@
+# PathQuestion PQ / PQL (Zhou et al., 2018) — from github.com/zmtkeke/IRN
+name: pathquestion
+raw_dir: ${DATA_DIR}/raw/PathQuestion
+processed_dir: ${DATA_DIR}/processed   # one folder per subset, e.g. processed/metaqa-3hop/
+# subset -> (questions file, KB file)
+subsets:
+  pq-2h:  {questions: PQ-2H.txt,  kb: 2H-kb.txt}
+  pq-3h:  {questions: PQ-3H.txt,  kb: 3H-kb.txt}
+  pql-2h: {questions: PQL-2H.txt, kb: PQL2-KB.txt}
+  pql-3h: {questions: PQL-3H.txt, kb: PQL3-KB.txt}
+mixes:
+  pq-mix:  [pq-2h, pq-3h]
+  pql-mix: [pql-2h, pql-3h]
+split: [0.8, 0.1, 0.1]   # no official split -> random 8:1:1 (as in IRN)
+seed: 42
+add_inverse: true
+max_hops: 3

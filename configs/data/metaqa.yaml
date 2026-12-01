@@ -1,0 +1,7 @@
+# MetaQA (Zhang et al., 2018) — vanilla questions, WikiMovies KB (~135k triples)
+name: metaqa
+raw_dir: ${DATA_DIR}/raw/MetaQA
+processed_dir: ${DATA_DIR}/processed   # one folder per subset, e.g. processed/metaqa-3hop/
+hops: [1, 2, 3]          # subsets to prepare; experiments focus on 3-hop and mix
+add_inverse: true        # add r_inv edges so the agent can walk backwards
+max_hops: 3

@@ -1,0 +1,15 @@
+# ConvE pretraining (Dettmers et al., 2018); used for relation/entity embeddings
+# and the soft terminal reward f(e0, q, eT). Port from third_party/MultiHopKG.
+model: conve
+entity_dim: 200
+relation_dim: 200
+emb_dropout: 0.3
+hidden_dropout: 0.3
+feat_dropout: 0.2
+num_out_channels: 32
+kernel_size: 3
+label_smoothing: 0.1
+lr: 0.003
+batch_size: 512
+epochs: 200
+fp16: true

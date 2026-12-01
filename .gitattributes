@@ -1,0 +1,3 @@
+# Keep LF so shell scripts run on Colab/Kaggle (Linux) when committed from Windows
+* text=auto eol=lf
+*.ipynb text eol=lf

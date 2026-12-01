@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kgqa"
+version = "0.1.0"
+description = "Multi-step KGQA guided by LLM planning (RL path reasoning + LLM sub-question decomposition)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.1",
+    "numpy",
+    "pyyaml",
+    "tqdm",
+    "sentence-transformers>=2.7",
+    "transformers>=4.44",
+]
+
+[project.optional-dependencies]
+# LLM planner on T4: "vllm" backend runs the AWQ model; "hf" fallback uses bitsandbytes 4-bit.
+llm = ["accelerate", "bitsandbytes"]
+vllm = ["vllm"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

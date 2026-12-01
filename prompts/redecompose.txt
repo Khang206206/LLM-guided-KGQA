@@ -1,0 +1,10 @@
+Your previous decomposition contained sub-questions that do not match any relation in the knowledge graph:
+{unmatched}
+
+Rewrite the decomposition so that every sub-question asks about exactly ONE of these relations:
+{relations}
+
+Topic entity: {topic_entity}
+Question: {question}
+
+Answer with a JSON list of strings only.

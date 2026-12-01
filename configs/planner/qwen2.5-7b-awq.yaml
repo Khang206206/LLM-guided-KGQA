@@ -1,0 +1,20 @@
+# LLM planner: decomposes each training question into ordered sub-questions.
+# Runs ONCE offline; results cached to ${DATA_DIR}/processed/<subset>/subq_<split>.jsonl
+backend: vllm                       # vllm | hf  (use hf if vllm fails on T4)
+model: Qwen/Qwen2.5-7B-Instruct-AWQ
+dtype: float16                      # T4 has no bf16
+max_model_len: 4096                 # PQL has ~411 relations -> long prompts
+gpu_memory_utilization: 0.90
+tensor_parallel_size: 1             # 2 on Kaggle T4 x2
+temperature: 0.0
+max_new_tokens: 256
+batch_size: 64                      # questions per planner call (vllm batches internally)
+# hf backend only (bitsandbytes 4-bit, no autoawq needed)
+hf_model: Qwen/Qwen2.5-7B-Instruct
+hf_batch_size: 8
+prompt: prompts/decompose.txt
+redecompose_prompt: prompts/redecompose.txt
+# KG-alignment check (paper: tau = 0.6 with BERT); re-tune for the encoder below
+encoder: BAAI/bge-small-en-v1.5
+tau: 0.6
+max_retries: 2

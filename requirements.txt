@@ -1,0 +1,15 @@
+# Core (CPU-friendly; Colab/Kaggle already ship torch with CUDA)
+torch>=2.1
+numpy
+pyyaml
+tqdm
+sentence-transformers>=2.7
+transformers>=4.44
+
+# LLM planner on T4 (fp16 only — T4 has no bf16)
+accelerate
+bitsandbytes
+# vllm   # planner backend (AWQ model); optional, faster; install separately and check it still supports compute capability 7.5 (T4)
+
+# Dev
+pytest

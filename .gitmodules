@@ -1,0 +1,8 @@
+[submodule "third_party/MultiHopKG"]
+	path = third_party/MultiHopKG
+	url = https://github.com/salesforce/MultiHopKG.git
+	shallow = true
+[submodule "third_party/EmbedKGQA"]
+	path = third_party/EmbedKGQA
+	url = https://github.com/malllabiisc/EmbedKGQA.git
+	shallow = true

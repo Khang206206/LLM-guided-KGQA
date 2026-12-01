@@ -1,0 +1,11 @@
+You are a planner for multi-hop question answering over a knowledge graph.
+Decompose the question into an ORDERED list of simple sub-questions.
+Each sub-question must correspond to exactly ONE hop (one relation) in the knowledge graph,
+starting from the topic entity.
+
+Topic entity: {topic_entity}
+Relations available in the knowledge graph: {relations}
+
+Question: {question}
+
+Answer with a JSON list of strings only, e.g. ["Which actors starred in X?", "Which films did those actors star in?"].

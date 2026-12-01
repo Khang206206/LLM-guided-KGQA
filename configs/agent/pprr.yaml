@@ -1,0 +1,25 @@
+# RL agent (REINFORCE) with sub-question-guided reward + LEGAT lookahead policy
+dataset: metaqa-3hop
+kge_ckpt: ${OUTPUT_DIR}/kge/${dataset}/conve.pt
+subq_file: ${DATA_DIR}/processed/${dataset}/subq_train.jsonl
+encoder: BAAI/bge-small-en-v1.5
+
+use_planner_reward: true     # Progressive Planning (PP)
+use_legat: true              # lookahead graph attention
+lambda_hop: 0.5              # λ in R_h = λ·cos(r_g, r_h)
+lookahead_loss_weight: 0.1
+legat_layers: 2
+
+max_hops: 3
+history_dim: 200
+hidden_dim: 256
+action_dropout: 0.1
+beam_size: 32                # inference
+num_rollouts: 20             # training
+entropy_beta: 0.02
+gamma: 0.95
+lr: 0.001
+batch_size: 128
+epochs: 30
+fp16: true
+seed: 42
