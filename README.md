@@ -28,9 +28,10 @@ An LLM plans the reasoning and an RL agent walks the knowledge graph.
    - [T4 Notes](#t4-notes)
 5. [Usage](#usage)
    - [Data Preparation](#1-data-preparation)
-   - [LLM Planning](#2-llm-planning-sub-question-decomposition)
-   - [Training](#3-training)
-   - [Evaluation](#4-evaluation)
+   - [LLM-only Baseline and T4 Smoke Test](#2-llm-only-baseline-and-t4-smoke-test)
+   - [LLM Planning](#3-llm-planning-sub-question-decomposition)
+   - [Training](#4-training)
+   - [Evaluation](#5-evaluation)
 6. [Results](#results)
 7. [Roadmap](#roadmap)
 8. [License](#license)
@@ -141,25 +142,27 @@ LLM-guided-KGQA/
 │   ├── kge/                    #   conve.yaml
 │   ├── planner/                #   qwen2.5-7b-awq.yaml  (backend vllm|hf, τ, retries)
 │   └── agent/                  #   pprr.yaml, ablation_no_pp.yaml, ablation_no_legat.yaml
-├── prompts/                    # decompose.txt, redecompose.txt
+├── prompts/                    # decompose.txt, redecompose.txt, llm_only.txt
 ├── scripts/                    # command-line entry points (notebooks call these)
 │   ├── download_data.sh
 │   ├── prepare_metaqa.py
 │   ├── prepare_pathquestion.py
 │   ├── run_planner.py          #   LLM decomposition, cached and resumable
+│   ├── run_llm_only.py         #   LLM-only baseline + T4 speed/VRAM test
 │   ├── train_kge.py
 │   ├── train_agent.py
 │   └── evaluate.py
 ├── src/kgqa/                   # the Python package
 │   ├── config.py               #   YAML loader
-│   ├── metrics.py              #   Hits@1, F1
+│   ├── metrics.py              #   Hits@1, F1, per-hop breakdown
+│   ├── results.py              #   append scores to outputs/results.csv
 │   ├── data/                   #   KnowledgeGraph, QAExample
 │   ├── planner/                #   LLM backends, output parsing, KG alignment
 │   ├── encoders/               #   cached sentence encoder
 │   ├── kge/                    #   ConvE
 │   ├── agent/                  #   environment, policy, LEGAT, rewards
 │   ├── baselines/              #   LLM-only, ToG-lite
-│   └── utils/                  #   paths, seeding
+│   └── utils/                  #   paths, seeding, GPU info
 ├── notebooks/                  # thin Colab/Kaggle runners: 00_setup_env … 06_baselines_llm
 ├── tests/                      # CPU-only unit tests
 ├── docs/                       # report, figures, paper-to-code mapping
@@ -208,7 +211,7 @@ Open [`notebooks/00_setup_env.ipynb`](notebooks/00_setup_env.ipynb), then run no
 | `03_llm_decomposition` | Run the Qwen planner, cache sub-questions, measure decomposition quality |
 | `04_train_agent` | Train the RL agent (resumable) |
 | `05_eval_ablation` | Full model vs. w/o PP vs. w/o LEGAT |
-| `06_baselines_llm` | LLM-only and ToG-lite baselines |
+| `06_baselines_llm` | **T4 smoke test**: backend choice, VRAM, speed; LLM-only baseline; planner time estimate |
 
 > **Tip (Kaggle):** after running `01` and `03`, save `data/processed` as a private Kaggle Dataset. Later notebooks can then attach it instead of re-running the LLM.
 
@@ -235,16 +238,26 @@ python scripts/prepare_pathquestion.py
 python scripts/prepare_metaqa.py
 ```
 
-### 2. LLM planning (sub-question decomposition)
+### 2. LLM-only baseline and T4 smoke test
 
 ```bash
-# smoke test on 32 questions first
-python scripts/run_planner.py --dataset pq-mix --split train --limit 32
+# loads the LLM once; 500 random test questions per dataset; logs Hits@1/F1 + s/question + VRAM
+python scripts/run_llm_only.py --backend vllm --sample 500 \
+    --datasets pq-mix pql-mix metaqa-1hop metaqa-2hop metaqa-3hop
+```
+
+### 3. LLM planning (sub-question decomposition)
+
+```bash
+# smoke test on 64 questions first: prints s/question and the estimated time for the full split
+python scripts/run_planner.py --dataset pq-mix --split train --limit 64
 # full run (resumable: already-planned ids are skipped)
 python scripts/run_planner.py --dataset pq-mix --split train
 ```
 
-### 3. Training
+Both scripts accept `--backend vllm|hf` to override the config.
+
+### 4. Training
 
 > 🚧 `train_kge.py` and `train_agent.py` are placeholders for now and raise `NotImplementedError` (see [Roadmap](#roadmap)). The commands below show the planned interface.
 
@@ -257,15 +270,22 @@ python scripts/train_agent.py --dataset pq-mix --config configs/agent/ablation_n
 python scripts/train_agent.py --dataset pq-mix --config configs/agent/ablation_no_legat.yaml
 ```
 
-### 4. Evaluation
+### 5. Evaluation
 
 ```bash
-python scripts/evaluate.py \
-  --gold        data/processed/pq-mix/test.jsonl \
-  --predictions outputs/agent/pq-mix/pprr/predictions.jsonl
+python scripts/evaluate.py --dataset pq-mix --split test \
+  --predictions outputs/llm_only/pq-mix/predictions.jsonl \
+  --only-predicted \
+  --method llm-only            # optional: append the scores to outputs/results.csv
 ```
 
-The predictions file has one JSON object per line: `{"id": "...", "ranked": ["entity", ...]}`. The metric is **Hits@1**. `evaluate.py` already works; the agent that will write `predictions.jsonl` is still in progress.
+- **Predictions format:** one JSON object per line, `{"id": "...", "ranked": ["entity", ...], "predicted": ["entity", ...]}`.
+  - `ranked` is used for **Hits@1**.
+  - `predicted` is the answer set used for **F1**. It is optional and defaults to the top-1 entity.
+- **Name matching:** entity names are normalized before matching (case, `_` vs. space, punctuation), so free-text LLM answers can be scored against KG names.
+- **Per-hop breakdown:** scores are also reported for each number of hops.
+- **`--only-predicted`:** scores only the questions that have a prediction. Use it for sampled runs; otherwise missing questions count as wrong.
+- **Results table:** every logged run appends rows (overall + per hop) to `outputs/results.csv`.
 
 [⬆ Back to top](#llm-guided-kgqa)
 
@@ -279,6 +299,7 @@ Hits@1 (%) on the test sets:
 
 | Method | MetaQA-3H | MetaQA-Mix | PQ-Mix | PQL-Mix |
 |---|---|---|---|---|
+| LLM-only, Qwen2.5-7B (no KG; 500-question sample) | – | – | – | – |
 | RL baseline (MultiHopKG-style) | – | – | – | – |
 | Ours w/o Progressive Planning | – | – | – | – |
 | Ours w/o LEGAT | – | – | – | – |
@@ -296,11 +317,14 @@ Planner quality on PathQuestion is the exact-match rate between the planner's ma
 - [x] Project scaffold: configs, scripts, notebooks, tests
 - [x] MetaQA and PathQuestion pipelines, checked against official split sizes and gold-path reachability
 - [x] LLM planner: vLLM/HF backends, KG-alignment check, resumable cache (not yet run on a GPU)
+- [x] Evaluation: Hits@1, F1, per-hop breakdown, shared `results.csv`
+- [x] LLM-only baseline + T4 smoke-test notebook (`06_baselines_llm`)
+- [ ] Run the T4 smoke test on Colab/Kaggle: backend, VRAM, s/question, LLM-only scores
 - [ ] Re-tune τ for bge-small using PathQuestion gold paths
 - [ ] ConvE pretraining
 - [ ] RL agent: environment, policy, sub-question reward
 - [ ] LEGAT lookahead network and lookahead loss
-- [ ] Ablations and baselines (LLM-only, ToG-lite)
+- [ ] Ablations and remaining baselines (RL-only, ToG-lite)
 - [ ] WebQSP, using pre-extracted subgraphs
 
 [⬆ Back to top](#llm-guided-kgqa)

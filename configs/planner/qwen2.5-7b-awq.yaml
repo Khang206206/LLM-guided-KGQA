@@ -1,6 +1,6 @@
 # LLM planner: decomposes each training question into ordered sub-questions.
-# Runs ONCE offline; results cached to ${DATA_DIR}/processed/<subset>/subq_<split>.jsonl
-backend: vllm                       # vllm | hf  (use hf if vllm fails on T4)
+# Runs ONCE offline; results cached to ${OUTPUT_DIR}/planner/<subset>/subq_<split>.jsonl
+backend: auto                       # auto (try vllm, fall back to hf) | vllm | hf
 model: Qwen/Qwen2.5-7B-Instruct-AWQ
 dtype: float16                      # T4 has no bf16
 max_model_len: 4096                 # PQL has ~411 relations -> long prompts

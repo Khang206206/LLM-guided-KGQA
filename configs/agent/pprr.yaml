@@ -1,7 +1,7 @@
 # RL agent (REINFORCE) with sub-question-guided reward + LEGAT lookahead policy
 dataset: metaqa-3hop
 kge_ckpt: ${OUTPUT_DIR}/kge/${dataset}/conve.pt
-subq_file: ${DATA_DIR}/processed/${dataset}/subq_train.jsonl
+subq_file: ${OUTPUT_DIR}/planner/${dataset}/subq_train.jsonl
 encoder: BAAI/bge-small-en-v1.5
 
 use_planner_reward: true     # Progressive Planning (PP)

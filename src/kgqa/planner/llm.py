@@ -18,9 +18,12 @@ def parse_subquestions(text: str) -> list[str]:
 
 
 class VLLMPlanner:
+    backend = "vllm"
+
     def __init__(self, cfg: dict):
         from vllm import LLM, SamplingParams
 
+        self.model_name = cfg["model"]
         self.llm = LLM(
             model=cfg["model"],
             dtype=cfg.get("dtype", "float16"),
@@ -37,12 +40,14 @@ class VLLMPlanner:
 
 
 class HFPlanner:
+    backend = "hf"
+
     def __init__(self, cfg: dict):
         """Fallback when vLLM doesn't run on T4: plain (non-AWQ) checkpoint quantised on the fly with bitsandbytes."""
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-        name = cfg.get("hf_model", "Qwen/Qwen2.5-7B-Instruct")
+        name = self.model_name = cfg.get("hf_model", "Qwen/Qwen2.5-7B-Instruct")
         quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16)
         self.tok = AutoTokenizer.from_pretrained(name, padding_side="left")
         self.model = AutoModelForCausalLM.from_pretrained(name, quantization_config=quant, device_map="auto")
@@ -66,4 +71,35 @@ class HFPlanner:
 
 
 def build_planner(cfg: dict):
-    return {"vllm": VLLMPlanner, "hf": HFPlanner}[cfg.get("backend", "vllm")](cfg)
+    """backend: "vllm" | "hf" | "auto" (try vLLM, fall back to HF 4-bit if vLLM is missing or fails on this GPU)."""
+    backend = cfg.get("backend", "auto")
+    if backend == "vllm":
+        return VLLMPlanner(cfg)
+    if backend == "hf":
+        return HFPlanner(cfg)
+    if backend != "auto":
+        raise ValueError(f"unknown backend {backend!r}")
+    try:
+        return VLLMPlanner(cfg)
+    except Exception as e:  # ImportError, unsupported GPU, CUDA/NCCL errors...
+        print(f"[planner] vLLM unavailable ({type(e).__name__}: {str(e)[:200]}) -> falling back to HF 4-bit")
+        import gc
+
+        gc.collect()
+        try:
+            import torch
+
+            torch.cuda.empty_cache()
+        except ImportError:
+            pass
+        return HFPlanner(cfg)
+
+
+def cli_overrides(args) -> dict:
+    """Config overrides from the shared --backend / --tp CLI flags (unset flags are ignored)."""
+    out = {}
+    if getattr(args, "backend", None):
+        out["backend"] = args.backend
+    if getattr(args, "tp", None):
+        out["tensor_parallel_size"] = args.tp
+    return out

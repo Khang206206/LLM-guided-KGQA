@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 
 from kgqa.data.kg import KnowledgeGraph, relation_to_text
-from kgqa.metrics import evaluate, f1, hits_at_1
+from kgqa.metrics import f1, hits_at_1
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,7 +50,6 @@ def test_metrics():
     assert hits_at_1(["x", "y"], ["x"]) == 1.0
     assert hits_at_1([], ["x"]) == 0.0
     assert f1(["x", "y"], ["x"]) == 2 / 3
-    assert evaluate({"q1": ["x"]}, {"q1": ["x"], "q2": ["y"]})["hits@1"] == 0.5
 
 
 def test_config_override_reaches_inherited_interpolation():
@@ -58,4 +57,4 @@ def test_config_override_reaches_inherited_interpolation():
 
     cfg = load_config("configs/agent/ablation_no_pp.yaml", dataset="pq-mix")
     assert cfg["use_planner_reward"] is False and cfg["use_legat"] is True
-    assert "/kge/pq-mix/" in cfg["kge_ckpt"] and "/processed/pq-mix/" in cfg["subq_file"]
+    assert "/kge/pq-mix/" in cfg["kge_ckpt"] and "/planner/pq-mix/" in cfg["subq_file"]

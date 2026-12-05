@@ -1,0 +1,6 @@
+Answer the following question using your own knowledge.
+Give only the answer entities (names), with no explanation. If there are several answers, list all of them.
+
+Question: {question}
+
+Answer with a JSON list of strings only, e.g. ["answer 1", "answer 2"].
