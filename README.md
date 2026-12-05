@@ -92,7 +92,7 @@ The method has four parts:
 | Core | Python ≥ 3.10, PyTorch (fp16; the T4 has no bf16) |
 | LLM planner | [Qwen2.5-7B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ) via [vLLM](https://github.com/vllm-project/vllm); fallback: 🤗 Transformers + bitsandbytes 4-bit |
 | Text encoder | [sentence-transformers](https://www.sbert.net/) · [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) |
-| KG embedding | ConvE, adapted from [salesforce/MultiHopKG](https://github.com/salesforce/MultiHopKG) |
+| KG embedding | ConvE (reimplemented; design follows [MultiHopKG](https://github.com/salesforce/MultiHopKG)) |
 | RL | REINFORCE with action dropout |
 | Config | YAML with `base:` inheritance and `${var}` interpolation |
 | Compute | Google Colab / Kaggle Notebooks |
@@ -162,9 +162,6 @@ LLM-guided-KGQA/
 │   └── utils/                  #   paths, seeding
 ├── notebooks/                  # thin Colab/Kaggle runners: 00_setup_env … 06_baselines_llm
 ├── tests/                      # CPU-only unit tests
-├── third_party/                # git submodules, reference only (not modified)
-│   ├── MultiHopKG/             #   BSD-3-Clause
-│   └── EmbedKGQA/              #   Apache-2.0
 ├── docs/                       # report, figures, paper-to-code mapping
 ├── data/                       # (git-ignored) raw/ and processed/
 └── outputs/                    # (git-ignored) checkpoints, logs, predictions
@@ -182,12 +179,11 @@ LLM-guided-KGQA/
 
 - Python ≥ 3.10
 - A CUDA GPU for the planner and for training. One **NVIDIA T4 (16 GB)** is enough.
-- Git with submodule support
 
 ### Installation
 
 ```bash
-git clone --recurse-submodules https://github.com/Khang206206/LLM-guided-KGQA.git
+git clone https://github.com/Khang206206/LLM-guided-KGQA.git
 cd LLM-guided-KGQA
 
 pip install -e ".[dev]"        # core + pytest
@@ -301,7 +297,7 @@ Planner quality on PathQuestion is the exact-match rate between the planner's ma
 - [x] MetaQA and PathQuestion pipelines, checked against official split sizes and gold-path reachability
 - [x] LLM planner: vLLM/HF backends, KG-alignment check, resumable cache (not yet run on a GPU)
 - [ ] Re-tune τ for bge-small using PathQuestion gold paths
-- [ ] ConvE pretraining (port from MultiHopKG)
+- [ ] ConvE pretraining
 - [ ] RL agent: environment, policy, sub-question reward
 - [ ] LEGAT lookahead network and lookahead loss
 - [ ] Ablations and baselines (LLM-only, ToG-lite)
@@ -315,12 +311,11 @@ Planner quality on PathQuestion is the exact-match rate between the planner's ma
 
 Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for details.
 
-Code adapted from third-party repositories keeps its original license and copyright notice: MultiHopKG is **BSD-3-Clause** and EmbedKGQA is **Apache-2.0**.
+Third-party projects are linked for reference only and are not included in this repository. If code is ever copied or closely adapted from them (e.g. MultiHopKG, BSD-3-Clause), its original license notice must be kept.
 
 ## Acknowledgments
 
-- [salesforce/MultiHopKG](https://github.com/salesforce/MultiHopKG): RL path reasoning and ConvE reward shaping
-- [malllabiisc/EmbedKGQA](https://github.com/malllabiisc/EmbedKGQA): KG-embedding-based KGQA on MetaQA
+- [salesforce/MultiHopKG](https://github.com/salesforce/MultiHopKG): design reference for RL path reasoning and ConvE reward shaping
 - [IDEA-FinAI/ToG](https://github.com/IDEA-FinAI/ToG): Think-on-Graph, an LLM-on-KG baseline
 - [yuyuz/MetaQA](https://github.com/yuyuz/MetaQA), [zmtkeke/IRN](https://github.com/zmtkeke/IRN): datasets
 - README structure adapted from [Best-README-Template](https://github.com/othneildrew/Best-README-Template) and the [Papers with Code research-code template](https://github.com/paperswithcode/releasing-research-code)

@@ -6,4 +6,4 @@ if __name__ == "__main__":
     ap.add_argument("--config", default="configs/kge/conve.yaml")
     ap.add_argument("--dataset", required=True)
     ap.parse_args()
-    raise NotImplementedError("TODO: implement kgqa.kge (port from third_party/MultiHopKG/src/emb)")
+    raise NotImplementedError("TODO: implement kgqa.kge (reference: salesforce/MultiHopKG, src/emb)")

@@ -1,5 +1,5 @@
 # ConvE pretraining (Dettmers et al., 2018); used for relation/entity embeddings
-# and the soft terminal reward f(e0, q, eT). Port from third_party/MultiHopKG.
+# and the soft terminal reward f(e0, q, eT). Reference: https://github.com/salesforce/MultiHopKG (src/emb).
 model: conve
 entity_dim: 200
 relation_dim: 200
