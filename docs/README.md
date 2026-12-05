@@ -15,4 +15,4 @@ Tham khảo: *Progressive Planning and Reinforced Reasoning: LLM-Guided Multi-ho
 | Policy network + LEGAT lookahead (§3.3) | `agent/policy.py`, `agent/legat.py` | — |
 | REINFORCE (§3.4) | `scripts/train_agent.py` | — |
 | Ablation w/o PP, w/o LEGAT (Table 3) | `configs/agent/ablation_*.yaml` | — |
-| Dữ liệu: WebQSP, PQ, PQL, MetaQA | MetaQA, PQ, PQL | WebQSP để giai đoạn sau |
+| Dữ liệu: WebQSP, PQ, PQL, MetaQA | MetaQA, PQ, PQL | Không dùng WebQSP |

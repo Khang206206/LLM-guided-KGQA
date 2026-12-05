@@ -83,7 +83,7 @@ The method has four parts:
 |---|---|---|
 | Planner | GPT-4 (API) | **Qwen2.5-7B-Instruct**, 4-bit, local on a T4 |
 | Text encoder | BERT | **bge-small-en-v1.5** (τ = 0.6 kept for now; to be re-tuned) |
-| Benchmarks | WebQSP, PQ, PQL, MetaQA | **MetaQA, PQ, PQL** (WebQSP planned) |
+| Benchmarks | WebQSP, PQ, PQL, MetaQA | **MetaQA, PQ, PQL** |
 | Hardware | 2× NVIDIA A40 | 1× T4 16 GB (Colab) / 2× T4 (Kaggle) |
 
 ### Built With
@@ -161,7 +161,7 @@ LLM-guided-KGQA/
 │   ├── encoders/               #   cached sentence encoder
 │   ├── kge/                    #   ConvE
 │   ├── agent/                  #   environment, policy, LEGAT, rewards
-│   ├── baselines/              #   LLM-only, ToG-lite
+│   ├── baselines/              #   LLM-only
 │   └── utils/                  #   paths, seeding, GPU info
 ├── notebooks/                  # thin Colab/Kaggle runners: 00_setup_env … 06_baselines_llm
 ├── tests/                      # CPU-only unit tests
@@ -324,8 +324,7 @@ Planner quality on PathQuestion is the exact-match rate between the planner's ma
 - [ ] ConvE pretraining
 - [ ] RL agent: environment, policy, sub-question reward
 - [ ] LEGAT lookahead network and lookahead loss
-- [ ] Ablations and remaining baselines (RL-only, ToG-lite)
-- [ ] WebQSP, using pre-extracted subgraphs
+- [ ] RL-only baseline and ablations (w/o PP, w/o LEGAT)
 
 [⬆ Back to top](#llm-guided-kgqa)
 
@@ -340,7 +339,6 @@ Third-party projects are linked for reference only and are not included in this 
 ## Acknowledgments
 
 - [salesforce/MultiHopKG](https://github.com/salesforce/MultiHopKG): design reference for RL path reasoning and ConvE reward shaping
-- [IDEA-FinAI/ToG](https://github.com/IDEA-FinAI/ToG): Think-on-Graph, an LLM-on-KG baseline
 - [yuyuz/MetaQA](https://github.com/yuyuz/MetaQA), [zmtkeke/IRN](https://github.com/zmtkeke/IRN): datasets
 - README structure adapted from [Best-README-Template](https://github.com/othneildrew/Best-README-Template) and the [Papers with Code research-code template](https://github.com/paperswithcode/releasing-research-code)
 
@@ -359,7 +357,6 @@ Third-party projects are linked for reference only and are not included in this 
 
 - Lin et al., 2018. *Multi-Hop Knowledge Graph Reasoning with Reward Shaping.* EMNLP.
 - Saxena et al., 2020. *Improving Multi-hop Question Answering over Knowledge Graphs using Knowledge Base Embeddings.* ACL.
-- Sun et al., 2024. *Think-on-Graph: Deep and Responsible Reasoning of Large Language Model on Knowledge Graph.* ICLR.
 - Zhang et al., 2018. *Variational Reasoning for Question Answering with Knowledge Graph.* AAAI. (MetaQA)
 - Zhou et al., 2018. *An Interpretable Reasoning Network for Multi-Relation Question Answering.* COLING. (PathQuestion)
 - Dettmers et al., 2018. *Convolutional 2D Knowledge Graph Embeddings.* AAAI. (ConvE)
