@@ -1,348 +1,354 @@
 # LLM-guided KGQA
 
-**Multi-Step Question Answering on Knowledge Graphs Guided by Large Language Models**
+**Hỏi đáp nhiều bước trên đồ thị tri thức với sự dẫn đường của mô hình ngôn ngữ lớn**
+*(Multi-Step Question Answering on Knowledge Graphs Guided by Large Language Models)*
 
-An LLM plans the reasoning and an RL agent walks the knowledge graph.
+LLM lập kế hoạch suy luận, còn agent học tăng cường (RL) đi trên đồ thị tri thức để tìm đáp án.
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![LLM](https://img.shields.io/badge/LLM-Qwen2.5--7B-6E56CF)](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ)
-[![GPU](https://img.shields.io/badge/GPU-T4%2016GB-76B900?logo=nvidia&logoColor=white)](#t4-notes)
+[![GPU](https://img.shields.io/badge/GPU-T4%2016GB-76B900?logo=nvidia&logoColor=white)](#lưu-ý-khi-chạy-trên-t4)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Khang206206/LLM-guided-KGQA/blob/main/notebooks/00_setup_env.ipynb)
 
-[Report a bug](https://github.com/Khang206206/LLM-guided-KGQA/issues) · [Request a feature](https://github.com/Khang206206/LLM-guided-KGQA/issues)
+[Báo lỗi](https://github.com/Khang206206/LLM-guided-KGQA/issues) · [Đề xuất tính năng](https://github.com/Khang206206/LLM-guided-KGQA/issues)
 
-## Table of Contents
+## Mục lục
 
-1. [About the Project](#about-the-project)
-   - [Method](#method)
-   - [Differences from the Reference Paper](#differences-from-the-reference-paper)
-   - [Built With](#built-with)
-2. [Datasets](#datasets)
-3. [Project Structure](#project-structure)
-4. [Getting Started](#getting-started)
-   - [Prerequisites](#prerequisites)
-   - [Installation](#installation)
-   - [Running on Colab / Kaggle](#running-on-colab--kaggle)
-   - [T4 Notes](#t4-notes)
-5. [Usage](#usage)
-   - [Data Preparation](#1-data-preparation)
-   - [LLM-only Baseline and T4 Smoke Test](#2-llm-only-baseline-and-t4-smoke-test)
-   - [LLM Planning](#3-llm-planning-sub-question-decomposition)
-   - [Training](#4-training)
-   - [Evaluation](#5-evaluation)
-6. [Results](#results)
-7. [Roadmap](#roadmap)
-8. [License](#license)
-9. [Acknowledgments](#acknowledgments)
-10. [References](#references)
-
+1. [Giới thiệu](#giới-thiệu)
+   - [Phương pháp](#phương-pháp)
+   - [Khác biệt so với bài báo gốc](#khác-biệt-so-với-bài-báo-gốc)
+   - [Công nghệ sử dụng](#công-nghệ-sử-dụng)
+2. [Dữ liệu](#dữ-liệu)
+3. [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+4. [Bắt đầu](#bắt-đầu)
+   - [Yêu cầu](#yêu-cầu)
+   - [Cài đặt](#cài-đặt)
+   - [Chạy trên Kaggle / Colab](#chạy-trên-kaggle--colab)
+   - [Lưu ý khi chạy trên T4](#lưu-ý-khi-chạy-trên-t4)
+5. [Hướng dẫn sử dụng](#hướng-dẫn-sử-dụng)
+   - [Chuẩn bị dữ liệu](#1-chuẩn-bị-dữ-liệu)
+   - [Baseline LLM-only và chạy thử trên T4](#2-baseline-llm-only-và-chạy-thử-trên-t4)
+   - [Tách câu hỏi con bằng LLM](#3-tách-câu-hỏi-con-bằng-llm)
+   - [Huấn luyện](#4-huấn-luyện)
+   - [Đánh giá](#5-đánh-giá)
+6. [Kết quả](#kết-quả)
+7. [Lộ trình](#lộ-trình)
+8. [Giấy phép](#giấy-phép)
+9. [Ghi nhận](#ghi-nhận)
+10. [Tài liệu tham khảo](#tài-liệu-tham-khảo)
 
 ---
 
-## About the Project
+## Giới thiệu
 
-**Knowledge Graph Question Answering (KGQA)** answers a natural-language question by reasoning over the facts in a knowledge graph. In the **multi-hop** setting, the answer is several edges away from the entity mentioned in the question:
+**Hỏi đáp trên đồ thị tri thức (Knowledge Graph Question Answering, KGQA)** trả lời câu hỏi bằng ngôn ngữ tự nhiên dựa trên các sự kiện trong đồ thị tri thức (KG). Với câu hỏi **nhiều bước (multi-hop)**, đáp án cách thực thể được nhắc trong câu hỏi nhiều cạnh:
 
-> *"What languages are the films that share actors with **Killing Me Softly** in?"*
+> *"Các bộ phim có chung diễn viên với **Killing Me Softly** được phát hành bằng ngôn ngữ nào?"*
 >
-> `Killing Me Softly` —starred_actors→ `actor` —starred_actors⁻¹→ `film` —in_language→ **`language`**
+> `Killing Me Softly` —starred_actors→ `diễn viên` —starred_actors⁻¹→ `phim` —in_language→ **`ngôn ngữ`**
 
-Reinforcement-learning agents can find these paths, and the paths they find are easy to interpret. However, they explore blindly, because the only feedback they get is whether they reached the right answer at the end. This project uses an **LLM as a planner** to give the agent step-by-step guidance.
+Agent học tăng cường có thể tìm ra những đường đi như vậy, và đường đi đó dễ diễn giải. Tuy nhiên agent dò đường một cách mù quáng, vì tín hiệu duy nhất nó nhận được là có tới đúng đáp án ở bước cuối hay không. Project này dùng **LLM làm người lập kế hoạch** để hướng dẫn agent theo từng bước.
 
-### Method
+### Phương pháp
 
-The design follows **PPRR** ([Li et al., Findings of ACL 2026](https://aclanthology.org/2026.findings-acl.1147.pdf)). The authors did not release code, so this is an independent implementation, adapted to fit a single T4 GPU.
+Thiết kế dựa trên **PPRR** ([Li et al., Findings of ACL 2026](https://aclanthology.org/2026.findings-acl.1147.pdf)). Tác giả không công bố code, nên đây là bản cài đặt độc lập, được điều chỉnh để chạy trên một GPU T4.
 
 ```
-              ┌───────────────────── training only ─────────────────────┐
- question ───►│ LLM planner (Qwen2.5-7B)                                │
-              │   → ordered sub-questions  sq1, sq2, sq3                │
-              │   → KG-alignment check: each sq must match a relation   │
-              │     (cos ≥ τ), otherwise re-prompt                      │
-              └──────────────────────────┬──────────────────────────────┘
-                                         │ per-hop reward + lookahead targets
-                                         ▼
- topic entity ───► RL agent walks the KG hop by hop ───► answer entity
-                   • policy: LSTM path history + relation-aware question attention
-                   • LEGAT: graph attention with lookahead value scores
-                   • terminal reward: 1 if correct, else ConvE soft score
+              ┌─────────────────────── chỉ lúc train ───────────────────────┐
+  câu hỏi ───►│ LLM planner (Qwen2.5-7B)                                    │
+              │   → chuỗi câu hỏi con có thứ tự  sq1, sq2, sq3              │
+              │   → kiểm tra khớp KG: mỗi sq phải khớp một relation         │
+              │     (cos ≥ τ), nếu không thì yêu cầu LLM tách lại           │
+              └────────────────────────────┬────────────────────────────────┘
+                                           │ reward theo từng hop + mục tiêu lookahead
+                                           ▼
+ thực thể chủ đề ───► agent RL đi trên KG từng hop ───► thực thể đáp án
+                      • policy: LSTM lịch sử đường đi + attention câu hỏi theo relation
+                      • LEGAT: graph attention với điểm "nhìn trước" (lookahead)
+                      • reward cuối: 1 nếu đúng, ngược lại là điểm mềm từ ConvE
 ```
 
-The method has four parts:
+Phương pháp gồm bốn phần:
 
-1. **Progressive planning.** The LLM decomposes each training question into sub-questions, one per hop. At each hop, the agent is rewarded when the relation it chooses matches the current sub-question.
-2. **Reinforced reasoning.** The agent is trained with REINFORCE on the KG. The final reward uses ConvE embeddings, which makes the reward signal less sparse.
-3. **Structure-aware lookahead (LEGAT).** The policy scores each candidate action by how good the *following* hops look from there. This prunes paths that look right locally but lead to dead ends.
-4. **No LLM at inference time.** The LLM runs once, offline, and its output is cached. At test time only the agent runs, so inference is fast.
+1. **Lập kế hoạch dần dần (progressive planning).** LLM tách mỗi câu hỏi train thành các câu hỏi con, mỗi câu ứng với một hop. Ở mỗi hop, agent được thưởng nếu relation nó chọn khớp với câu hỏi con tương ứng.
+2. **Suy luận tăng cường (reinforced reasoning).** Agent được train bằng REINFORCE trên KG. Reward cuối dùng embedding ConvE để tín hiệu bớt thưa.
+3. **Lookahead theo cấu trúc (LEGAT).** Policy chấm điểm mỗi hành động theo mức độ hứa hẹn của *các hop tiếp theo* từ đó. Nhờ vậy loại sớm những nhánh đúng cục bộ nhưng dẫn vào ngõ cụt.
+4. **Không cần LLM khi suy luận.** LLM chỉ chạy một lần, offline, và kết quả được lưu lại. Lúc test chỉ chạy agent, nên rất nhanh.
 
-### Differences from the Reference Paper
+### Khác biệt so với bài báo gốc
 
-| | PPRR paper | This project |
+| | Bài báo PPRR | Project này |
 |---|---|---|
-| Planner | GPT-4 (API) | **Qwen2.5-7B-Instruct**, 4-bit, local on a T4 |
-| Text encoder | BERT | **bge-small-en-v1.5** (τ = 0.6 kept for now; to be re-tuned) |
-| Benchmarks | WebQSP, PQ, PQL, MetaQA | **MetaQA, PQ, PQL** |
-| Hardware | 2× NVIDIA A40 | 1× T4 16 GB (Colab) / 2× T4 (Kaggle) |
+| Planner | GPT-4 (API) | **Qwen2.5-7B-Instruct**, 4-bit, chạy local trên T4 |
+| Encoder văn bản | BERT | **bge-small-en-v1.5** (tạm giữ τ = 0.6, sẽ tune lại) |
+| Dataset | WebQSP, PQ, PQL, MetaQA | **MetaQA, PQ, PQL** |
+| Phần cứng | 2× NVIDIA A40 | 2× T4 (Kaggle) / 1× T4 16 GB (Colab) |
 
-### Built With
+### Công nghệ sử dụng
 
-| Component | Tools |
+| Thành phần | Công cụ |
 |---|---|
-| Core | Python ≥ 3.10, PyTorch (fp16; the T4 has no bf16) |
-| LLM planner | [Qwen2.5-7B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ) via [vLLM](https://github.com/vllm-project/vllm); fallback: 🤗 Transformers + bitsandbytes 4-bit |
-| Text encoder | [sentence-transformers](https://www.sbert.net/) · [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) |
-| KG embedding | ConvE (reimplemented; design follows [MultiHopKG](https://github.com/salesforce/MultiHopKG)) |
-| RL | REINFORCE with action dropout |
-| Config | YAML with `base:` inheritance and `${var}` interpolation |
-| Compute | Google Colab / Kaggle Notebooks |
-| Testing | pytest |
+| Nền tảng | Python ≥ 3.10, PyTorch (fp16, vì T4 không hỗ trợ bf16) |
+| LLM planner | [Qwen2.5-7B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ) qua [vLLM](https://github.com/vllm-project/vllm); dự phòng: 🤗 Transformers + bitsandbytes 4-bit |
+| Encoder văn bản | [sentence-transformers](https://www.sbert.net/) · [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) |
+| Embedding KG | ConvE (tự cài đặt, thiết kế theo [MultiHopKG](https://github.com/salesforce/MultiHopKG)) |
+| RL | REINFORCE với action dropout |
+| Cấu hình | YAML có kế thừa (`base:`) và biến `${var}` |
+| Môi trường chạy | Kaggle Notebooks (ưu tiên) / Google Colab |
+| Kiểm thử | pytest |
 
-[⬆ Back to top](#llm-guided-kgqa)
+[⬆ Về đầu trang](#llm-guided-kgqa)
 
 ---
 
-## Datasets
+## Dữ liệu
 
-| Dataset | KG | Train / Dev / Test | Source |
+| Dataset | KG | Train / Dev / Test | Nguồn |
 |---|---|---|---|
-| **MetaQA** 1-hop | WikiMovies: 43k entities, 9 relations, 134k triples | 96,106 / 9,992 / 9,947 | [yuyuz/MetaQA](https://github.com/yuyuz/MetaQA)¹ |
-| **MetaQA** 2-hop | same | 118,980 / 14,872 / 14,872 | 〃 |
-| **MetaQA** 3-hop | same | 114,196 / 14,274 / 14,274 | 〃 |
-| **PQ** (PathQuestion) 2H + 3H | Freebase subset: 13 relations | 5,684 / 711 / 711 | [zmtkeke/IRN](https://github.com/zmtkeke/IRN) |
-| **PQL** (PathQuestion-Large) 2H + 3H | Freebase subset: 411 relations | 2,099 / 262 / 264 | [zmtkeke/IRN](https://github.com/zmtkeke/IRN) |
+| **MetaQA** 1-hop | WikiMovies: 43k thực thể, 9 relation, 134k triple | 96.106 / 9.992 / 9.947 | [yuyuz/MetaQA](https://github.com/yuyuz/MetaQA)¹ |
+| **MetaQA** 2-hop | như trên | 118.980 / 14.872 / 14.872 | 〃 |
+| **MetaQA** 3-hop | như trên | 114.196 / 14.274 / 14.274 | 〃 |
+| **PQ** (PathQuestion) 2H + 3H | Tập con Freebase: 13 relation | 5.684 / 711 / 711 | [zmtkeke/IRN](https://github.com/zmtkeke/IRN) |
+| **PQL** (PathQuestion-Large) 2H + 3H | Tập con Freebase: 411 relation | 2.099 / 262 / 264 | [zmtkeke/IRN](https://github.com/zmtkeke/IRN) |
 
-¹ Downloaded from the Hugging Face mirror [`camazlucas/MetaQA`](https://huggingface.co/datasets/camazlucas/MetaQA). The official Google Drive folder cannot be fetched by script. `prepare_metaqa.py` checks the split sizes against the official numbers above.
+¹ Tải từ bản mirror trên Hugging Face [`camazlucas/MetaQA`](https://huggingface.co/datasets/camazlucas/MetaQA), vì thư mục Google Drive chính thức không tải tự động bằng script được. `prepare_metaqa.py` tự đối chiếu số câu train/dev/test với số liệu chính thức ở trên.
 
-- **PathQuestion splits.** PathQuestion has no official split, so it is split randomly 8 : 1 : 1 (seed 42), following IRN.
-- **Gold paths.** PathQuestion includes gold relation paths. We use them to measure how good the planner's decompositions are.
-- **Subsets.** The prepared subsets are `metaqa-{1,2,3}hop`, `metaqa-mix`, `pq-{2h,3h,mix}`, and `pql-{2h,3h,mix}`.
+- **Chia tập PathQuestion.** PathQuestion không có split chính thức, nên được chia ngẫu nhiên 8 : 1 : 1 (seed 42), giống IRN.
+- **Gold path.** PathQuestion có sẵn chuỗi relation đúng cho mỗi câu. Ta dùng nó để đo chất lượng tách câu hỏi con của planner.
+- **Các tập con đã xử lý:** `metaqa-{1,2,3}hop`, `metaqa-mix`, `pq-{2h,3h,mix}`, `pql-{2h,3h,mix}`.
 
-All subsets are converted to one format in `data/processed/<subset>/`:
+Mọi tập con được chuyển về cùng một định dạng trong `data/processed/<subset>/`:
 
 ```text
-kb.tsv                   head \t relation \t tail     (inverse edges r_inv are added at load time)
+kb.tsv                   head \t relation \t tail     (cạnh ngược r_inv được thêm khi nạp)
 {train,dev,test}.jsonl   {"id", "question", "topic_entity", "answers": [...], "hops", "gold_path": [...] | null}
-subq_train.jsonl         cached planner output: sub-questions, matched relations, cosine scores
 ```
 
-Data is not committed to git. See [`data/README.md`](data/README.md) for details.
+Kết quả của planner được lưu riêng trong `outputs/planner/<subset>/subq_train.jsonl` (câu hỏi con, relation khớp, điểm cosine).
 
-[⬆ Back to top](#llm-guided-kgqa)
+Dữ liệu không được commit lên git. Chi tiết xem [`data/README.md`](data/README.md).
+
+[⬆ Về đầu trang](#llm-guided-kgqa)
 
 ---
 
-## Project Structure
+## Cấu trúc thư mục
 
 ```text
 LLM-guided-KGQA/
-├── configs/                    # all hyperparameters
+├── configs/                    # mọi hyperparameter
 │   ├── data/                   #   metaqa.yaml, pathquestion.yaml
 │   ├── kge/                    #   conve.yaml
-│   ├── planner/                #   qwen2.5-7b-awq.yaml  (backend vllm|hf, τ, retries)
+│   ├── planner/                #   qwen2.5-7b-awq.yaml  (backend auto|vllm|hf, τ, số lần thử lại)
 │   └── agent/                  #   pprr.yaml, ablation_no_pp.yaml, ablation_no_legat.yaml
 ├── prompts/                    # decompose.txt, redecompose.txt, llm_only.txt
-├── scripts/                    # command-line entry points (notebooks call these)
+├── scripts/                    # các lệnh chạy (notebook gọi các script này)
 │   ├── download_data.sh
 │   ├── prepare_metaqa.py
 │   ├── prepare_pathquestion.py
-│   ├── run_planner.py          #   LLM decomposition, cached and resumable
-│   ├── run_llm_only.py         #   LLM-only baseline + T4 speed/VRAM test
+│   ├── run_planner.py          #   LLM tách câu hỏi con, lưu kết quả, chạy tiếp được nếu bị ngắt
+│   ├── run_llm_only.py         #   baseline LLM-only + đo tốc độ/VRAM trên T4
 │   ├── train_kge.py
 │   ├── train_agent.py
 │   └── evaluate.py
-├── src/kgqa/                   # the Python package
-│   ├── config.py               #   YAML loader
-│   ├── metrics.py              #   Hits@1, F1, per-hop breakdown
-│   ├── results.py              #   append scores to outputs/results.csv
+├── src/kgqa/                   # package Python chính
+│   ├── config.py               #   nạp YAML
+│   ├── metrics.py              #   Hits@1, F1, tách theo số hop
+│   ├── results.py              #   ghi điểm vào outputs/results.csv
 │   ├── data/                   #   KnowledgeGraph, QAExample
-│   ├── planner/                #   LLM backends, output parsing, KG alignment
-│   ├── encoders/               #   cached sentence encoder
+│   ├── planner/                #   backend LLM, đọc câu trả lời, kiểm tra khớp KG
+│   ├── encoders/               #   sentence encoder có cache
 │   ├── kge/                    #   ConvE
-│   ├── agent/                  #   environment, policy, LEGAT, rewards
+│   ├── agent/                  #   môi trường, policy, LEGAT, reward
 │   ├── baselines/              #   LLM-only
-│   └── utils/                  #   paths, seeding, GPU info
-├── notebooks/                  # thin Colab/Kaggle runners: 00_setup_env … 06_baselines_llm
-├── tests/                      # CPU-only unit tests
-├── docs/                       # report, figures, paper-to-code mapping
-├── data/                       # (git-ignored) raw/ and processed/
-└── outputs/                    # (git-ignored) checkpoints, logs, predictions
+│   └── utils/                  #   đường dẫn, seed, thông tin GPU
+├── notebooks/                  # notebook "mỏng" cho Kaggle/Colab: 00_setup_env … 06_baselines_llm
+├── tests/                      # unit test chạy trên CPU
+├── docs/                       # báo cáo, hình, đối chiếu bài báo ↔ code, related work
+├── data/                       # (gitignore) raw/ và processed/
+└── outputs/                    # (gitignore) checkpoint, log, prediction, kết quả planner
 ```
 
-> **Design rule:** all logic lives in `src/`. Notebooks only orchestrate. You edit code locally, push it, and the notebook picks it up with `git pull`.
+> **Nguyên tắc:** mọi logic nằm trong `src/`, notebook chỉ điều phối. Sửa code ở máy, push lên, rồi notebook tự `git pull` để dùng bản mới.
 
-[⬆ Back to top](#llm-guided-kgqa)
+[⬆ Về đầu trang](#llm-guided-kgqa)
 
 ---
 
-## Getting Started
+## Bắt đầu
 
-### Prerequisites
+### Yêu cầu
 
 - Python ≥ 3.10
-- A CUDA GPU for the planner and for training. One **NVIDIA T4 (16 GB)** is enough.
+- GPU CUDA để chạy planner và train. Một **NVIDIA T4 (16 GB)** là đủ.
 
-### Installation
+### Cài đặt
 
 ```bash
 git clone https://github.com/Khang206206/LLM-guided-KGQA.git
 cd LLM-guided-KGQA
 
-pip install -e ".[dev]"        # core + pytest
-pip install -e ".[llm]"        # Transformers/bitsandbytes planner backend
-pip install vllm               # optional: faster planner backend (check T4 support)
+pip install -e ".[dev]"        # phần lõi + pytest
+pip install -e ".[llm]"        # backend planner Transformers/bitsandbytes
+pip install vllm               # tùy chọn: backend planner nhanh hơn (cần kiểm tra hỗ trợ T4)
 
-python -m pytest -q            # sanity check (CPU)
+python -m pytest -q            # kiểm tra nhanh (CPU)
 ```
 
-### Running on Colab / Kaggle
+### Chạy trên Kaggle / Colab
 
-Open [`notebooks/00_setup_env.ipynb`](notebooks/00_setup_env.ipynb), then run notebooks `01` → `05` in order. The first cell of every notebook:
+**Kaggle (khuyến nghị):** có 2× T4, khoảng 30 giờ GPU mỗi tuần, và chế độ *Save & Run All* chạy ngầm tối đa 12 giờ.
 
-- clones or pulls the repo and runs `pip install -e .`;
-- points `KGQA_DATA_DIR` and `KGQA_OUTPUT_DIR` to **Google Drive** (Colab) or **`/kaggle/working`** (Kaggle), so data and checkpoints survive session resets.
+1. Chọn **New Notebook → File → Import Notebook → GitHub** → repo này → chọn notebook cần chạy.
+2. Trong **Settings**, chọn **Accelerator: GPU T4 x2** và bật **Internet: On** (tài khoản cần xác minh số điện thoại).
+3. Bấm **Save Version → Save & Run All** để chạy ngầm. Kết quả nằm trong `/kaggle/working/outputs/`.
 
-| Notebook | Purpose |
+Cell đầu tiên của mỗi notebook tự làm các việc sau:
+
+- clone hoặc pull repo, rồi chạy `pip install -e .`;
+- dựng lại dữ liệu đã xử lý nếu chưa có (mất khoảng 1–2 phút);
+- đặt `KGQA_OUTPUT_DIR` vào `/kaggle/working/outputs` (Kaggle) hoặc Google Drive (Colab);
+- trên Kaggle: nếu output của một version trước được gắn làm input, thư mục `outputs/` cũ sẽ được chép lại để chạy tiếp.
+
+| Notebook | Mục đích |
 |---|---|
-| `00_setup_env` | Environment setup + unit tests |
-| `01_data_exploration` | Download, preprocess, and inspect datasets |
+| `00_setup_env` | Thiết lập môi trường + chạy unit test |
+| `01_data_exploration` | Tải, xử lý và khám phá dữ liệu |
 | `02_train_kge` | Pretrain ConvE |
-| `03_llm_decomposition` | Run the Qwen planner, cache sub-questions, measure decomposition quality |
-| `04_train_agent` | Train the RL agent (resumable) |
-| `05_eval_ablation` | Full model vs. w/o PP vs. w/o LEGAT |
-| `06_baselines_llm` | **T4 smoke test**: backend choice, VRAM, speed; LLM-only baseline; planner time estimate |
+| `03_llm_decomposition` | Chạy planner Qwen, lưu câu hỏi con, đo chất lượng tách câu hỏi |
+| `04_train_agent` | Train agent RL (chạy tiếp được nếu bị ngắt) |
+| `05_eval_ablation` | So sánh model đầy đủ với bản bỏ PP và bản bỏ LEGAT |
+| `06_baselines_llm` | **Chạy thử trên T4**: chọn backend, đo VRAM và tốc độ; baseline LLM-only; ước lượng thời gian của planner |
 
-> **Tip (Kaggle):** after running `01` and `03`, save `data/processed` as a private Kaggle Dataset. Later notebooks can then attach it instead of re-running the LLM.
+### Lưu ý khi chạy trên T4
 
-### T4 Notes
+- **Độ chính xác số:** dùng fp16 ở mọi nơi, vì T4 không hỗ trợ bf16.
+- **Bộ nhớ planner:** Qwen2.5-7B-AWQ cần khoảng 5.5 GB VRAM. Đặt `max_model_len: 4096`, vì prompt của PQL liệt kê 411 relation.
+- **Backend:** mặc định là `auto`, tức thử vLLM trước và tự chuyển sang HF 4-bit (bitsandbytes) nếu vLLM không chạy được trên T4 (compute capability 7.5). Có thể ép bằng `--backend vllm` hoặc `--backend hf`.
+- **Kaggle 2× T4:** thêm `--tp 2` để vLLM chia model ra hai GPU.
 
-- **Precision:** use fp16 everywhere; the T4 has no bf16.
-- **Planner memory:** Qwen2.5-7B-AWQ needs about 5.5 GB of VRAM. Set `max_model_len: 4096`, because PQL prompts list 411 relations.
-- **If vLLM fails on the T4** (compute capability 7.5): set `backend: hf` in `configs/planner/qwen2.5-7b-awq.yaml`. This loads the plain checkpoint in 4-bit with bitsandbytes and uses small batches.
-- **Kaggle 2× T4:** set `tensor_parallel_size: 2`.
-
-[⬆ Back to top](#llm-guided-kgqa)
+[⬆ Về đầu trang](#llm-guided-kgqa)
 
 ---
 
-## Usage
+## Hướng dẫn sử dụng
 
-All scripts read `KGQA_DATA_DIR` and `KGQA_OUTPUT_DIR`. They default to `./data` and `./outputs`.
+Mọi script đọc hai biến môi trường `KGQA_DATA_DIR` và `KGQA_OUTPUT_DIR`, mặc định là `./data` và `./outputs`.
 
-### 1. Data preparation
+### 1. Chuẩn bị dữ liệu
 
 ```bash
-bash scripts/download_data.sh all        # or: pathquestion | metaqa
+bash scripts/download_data.sh all        # hoặc: pathquestion | metaqa
 python scripts/prepare_pathquestion.py
 python scripts/prepare_metaqa.py
 ```
 
-### 2. LLM-only baseline and T4 smoke test
+### 2. Baseline LLM-only và chạy thử trên T4
 
 ```bash
-# loads the LLM once; 500 random test questions per dataset; logs Hits@1/F1 + s/question + VRAM
-python scripts/run_llm_only.py --backend vllm --sample 500 \
+# nạp LLM một lần; 500 câu test ngẫu nhiên mỗi dataset; ghi Hits@1/F1 + giây/câu + VRAM
+python scripts/run_llm_only.py --backend auto --sample 500 \
     --datasets pq-mix pql-mix metaqa-1hop metaqa-2hop metaqa-3hop
 ```
 
-### 3. LLM planning (sub-question decomposition)
+### 3. Tách câu hỏi con bằng LLM
 
 ```bash
-# smoke test on 64 questions first: prints s/question and the estimated time for the full split
+# chạy thử 64 câu trước: in ra giây/câu và thời gian ước lượng cho toàn bộ tập
 python scripts/run_planner.py --dataset pq-mix --split train --limit 64
-# full run (resumable: already-planned ids are skipped)
+# chạy đầy đủ (chạy tiếp được: các câu đã xử lý sẽ được bỏ qua)
 python scripts/run_planner.py --dataset pq-mix --split train
 ```
 
-Both scripts accept `--backend vllm|hf` to override the config.
+Cả hai script nhận `--backend auto|vllm|hf` và `--tp N` để ghi đè config.
 
-### 4. Training
+### 4. Huấn luyện
 
-> 🚧 `train_kge.py` and `train_agent.py` are placeholders for now and raise `NotImplementedError` (see [Roadmap](#roadmap)). The commands below show the planned interface.
+> 🚧 `train_kge.py` và `train_agent.py` hiện chỉ là khung và báo `NotImplementedError` (xem [Lộ trình](#lộ-trình)). Các lệnh dưới đây là giao diện dự kiến.
 
 ```bash
 python scripts/train_kge.py   --dataset pq-mix
 python scripts/train_agent.py --dataset pq-mix --config configs/agent/pprr.yaml --resume
 
-# ablations
+# ablation
 python scripts/train_agent.py --dataset pq-mix --config configs/agent/ablation_no_pp.yaml
 python scripts/train_agent.py --dataset pq-mix --config configs/agent/ablation_no_legat.yaml
 ```
 
-### 5. Evaluation
+### 5. Đánh giá
 
 ```bash
 python scripts/evaluate.py --dataset pq-mix --split test \
   --predictions outputs/llm_only/pq-mix/predictions.jsonl \
   --only-predicted \
-  --method llm-only            # optional: append the scores to outputs/results.csv
+  --method llm-only            # tùy chọn: ghi điểm vào outputs/results.csv
 ```
 
-- **Predictions format:** one JSON object per line, `{"id": "...", "ranked": ["entity", ...], "predicted": ["entity", ...]}`.
-  - `ranked` is used for **Hits@1**.
-  - `predicted` is the answer set used for **F1**. It is optional and defaults to the top-1 entity.
-- **Name matching:** entity names are normalized before matching (case, `_` vs. space, punctuation), so free-text LLM answers can be scored against KG names.
-- **Per-hop breakdown:** scores are also reported for each number of hops.
-- **`--only-predicted`:** scores only the questions that have a prediction. Use it for sampled runs; otherwise missing questions count as wrong.
-- **Results table:** every logged run appends rows (overall + per hop) to `outputs/results.csv`.
+- **Định dạng prediction:** mỗi dòng một đối tượng JSON, `{"id": "...", "ranked": ["entity", ...], "predicted": ["entity", ...]}`.
+  - `ranked` dùng để tính **Hits@1**.
+  - `predicted` là tập đáp án dùng để tính **F1**; không bắt buộc, mặc định lấy entity đứng đầu.
+- **So khớp tên:** tên entity được chuẩn hóa trước khi so khớp (chữ hoa/thường, `_` hay dấu cách, dấu câu), nên câu trả lời tự do của LLM vẫn chấm được với tên trong KG.
+- **Tách theo số hop:** điểm được báo riêng cho từng số hop.
+- **`--only-predicted`:** chỉ chấm các câu có dự đoán. Dùng khi chạy trên mẫu; nếu không, câu thiếu dự đoán bị tính là sai.
+- **Bảng kết quả:** mỗi lần chạy có ghi log sẽ thêm các dòng (tổng + từng hop) vào `outputs/results.csv`.
 
-[⬆ Back to top](#llm-guided-kgqa)
+[⬆ Về đầu trang](#llm-guided-kgqa)
 
 ---
 
-## Results
+## Kết quả
 
-> 🚧 Experiments are in progress. The table will be filled in as runs finish.
+> 🚧 Đang chạy thí nghiệm. Bảng sẽ được điền dần khi có kết quả.
 
-Hits@1 (%) on the test sets:
+Hits@1 (%) trên tập test:
 
-| Method | MetaQA-3H | MetaQA-Mix | PQ-Mix | PQL-Mix |
+| Phương pháp | MetaQA-3H | MetaQA-Mix | PQ-Mix | PQL-Mix |
 |---|---|---|---|---|
-| LLM-only, Qwen2.5-7B (no KG; 500-question sample) | – | – | – | – |
-| RL baseline (MultiHopKG-style) | – | – | – | – |
-| Ours w/o Progressive Planning | – | – | – | – |
-| Ours w/o LEGAT | – | – | – | – |
-| **Ours (full)** | – | – | – | – |
-| *PPRR paper (GPT-4 planner), for reference* | *99.5* | – | *96.9* | *98.1* |
+| LLM-only, Qwen2.5-7B (không dùng KG; mẫu 500 câu) | – | – | – | – |
+| Baseline RL (kiểu MultiHopKG) | – | – | – | – |
+| Của ta, bỏ tách câu hỏi con (w/o PP) | – | – | – | – |
+| Của ta, bỏ LEGAT | – | – | – | – |
+| **Của ta (đầy đủ)** | – | – | – | – |
+| *Bài báo PPRR (planner GPT-4), để tham khảo* | *99.5* | – | *96.9* | *98.1* |
 
-Planner quality on PathQuestion is the exact-match rate between the planner's matched relations and the gold path. It is reported in `notebooks/03_llm_decomposition.ipynb`.
+Chất lượng planner trên PathQuestion được đo bằng tỉ lệ khớp hoàn toàn giữa chuỗi relation mà planner chọn và gold path, báo trong `notebooks/03_llm_decomposition.ipynb`. Phần tổng quan các phương pháp liên quan xem [`docs/related_work.md`](docs/related_work.md).
 
-[⬆ Back to top](#llm-guided-kgqa)
-
----
-
-## Roadmap
-
-- [x] Project scaffold: configs, scripts, notebooks, tests
-- [x] MetaQA and PathQuestion pipelines, checked against official split sizes and gold-path reachability
-- [x] LLM planner: vLLM/HF backends, KG-alignment check, resumable cache (not yet run on a GPU)
-- [x] Evaluation: Hits@1, F1, per-hop breakdown, shared `results.csv`
-- [x] LLM-only baseline + T4 smoke-test notebook (`06_baselines_llm`)
-- [ ] Run the T4 smoke test on Colab/Kaggle: backend, VRAM, s/question, LLM-only scores
-- [ ] Re-tune τ for bge-small using PathQuestion gold paths
-- [ ] ConvE pretraining
-- [ ] RL agent: environment, policy, sub-question reward
-- [ ] LEGAT lookahead network and lookahead loss
-- [ ] RL-only baseline and ablations (w/o PP, w/o LEGAT)
-
-[⬆ Back to top](#llm-guided-kgqa)
+[⬆ Về đầu trang](#llm-guided-kgqa)
 
 ---
 
-## License
+## Lộ trình
 
-Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for details.
+- [x] Khung project: config, script, notebook, test
+- [x] Pipeline MetaQA và PathQuestion, đã kiểm tra số câu so với bản chính thức và gold path đi tới được đáp án
+- [x] LLM planner: backend vLLM/HF, kiểm tra khớp KG, lưu kết quả chạy tiếp được (chưa chạy trên GPU)
+- [x] Đánh giá: Hits@1, F1, tách theo số hop, bảng `results.csv` chung
+- [x] Baseline LLM-only + notebook chạy thử trên T4 (`06_baselines_llm`)
+- [ ] Chạy thử trên T4 (Kaggle): backend, VRAM, giây/câu, điểm LLM-only
+- [ ] Tune lại τ cho bge-small dựa trên gold path của PathQuestion
+- [ ] Pretrain ConvE
+- [ ] Agent RL: môi trường, policy, reward theo câu hỏi con
+- [ ] Mạng lookahead LEGAT và loss lookahead
+- [ ] Baseline RL thuần và các ablation (w/o PP, w/o LEGAT)
 
-Third-party projects are linked for reference only and are not included in this repository. If code is ever copied or closely adapted from them (e.g. MultiHopKG, BSD-3-Clause), its original license notice must be kept.
+[⬆ Về đầu trang](#llm-guided-kgqa)
 
-## Acknowledgments
+---
 
-- [salesforce/MultiHopKG](https://github.com/salesforce/MultiHopKG): design reference for RL path reasoning and ConvE reward shaping
-- [yuyuz/MetaQA](https://github.com/yuyuz/MetaQA), [zmtkeke/IRN](https://github.com/zmtkeke/IRN): datasets
-- README structure adapted from [Best-README-Template](https://github.com/othneildrew/Best-README-Template) and the [Papers with Code research-code template](https://github.com/paperswithcode/releasing-research-code)
+## Giấy phép
 
-## References
+Phát hành theo **giấy phép MIT**. Xem [`LICENSE`](LICENSE).
+
+Các project bên thứ ba chỉ được dẫn link để tham khảo, không nằm trong repo này. Nếu sau này có sao chép hoặc chỉnh sửa sát code của họ (ví dụ MultiHopKG, BSD-3-Clause) thì phải giữ nguyên thông báo giấy phép gốc.
+
+## Ghi nhận
+
+- [salesforce/MultiHopKG](https://github.com/salesforce/MultiHopKG): tham khảo thiết kế cho suy luận đường đi bằng RL và reward shaping bằng ConvE
+- [yuyuz/MetaQA](https://github.com/yuyuz/MetaQA), [zmtkeke/IRN](https://github.com/zmtkeke/IRN): dữ liệu
+- Cấu trúc README dựa theo [Best-README-Template](https://github.com/othneildrew/Best-README-Template) và [mẫu research-code của Papers with Code](https://github.com/paperswithcode/releasing-research-code)
+
+## Tài liệu tham khảo
 
 ```bibtex
 @inproceedings{li2026pprr,
@@ -361,4 +367,4 @@ Third-party projects are linked for reference only and are not included in this 
 - Zhou et al., 2018. *An Interpretable Reasoning Network for Multi-Relation Question Answering.* COLING. (PathQuestion)
 - Dettmers et al., 2018. *Convolutional 2D Knowledge Graph Embeddings.* AAAI. (ConvE)
 
-[⬆ Back to top](#llm-guided-kgqa)
+[⬆ Về đầu trang](#llm-guided-kgqa)
