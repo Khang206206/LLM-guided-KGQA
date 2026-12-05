@@ -58,3 +58,14 @@ def test_config_override_reaches_inherited_interpolation():
     cfg = load_config("configs/agent/ablation_no_pp.yaml", dataset="pq-mix")
     assert cfg["use_planner_reward"] is False and cfg["use_legat"] is True
     assert "/kge/pq-mix/" in cfg["kge_ckpt"] and "/planner/pq-mix/" in cfg["subq_file"]
+
+
+def test_lambda_decay_config_and_schedule():
+    from kgqa.agent.reward import lambda_at
+    from kgqa.config import load_config
+
+    cfg = load_config("configs/agent/ablation_no_legat.yaml")  # inherits from pprr.yaml
+    assert "lambda_hop" not in cfg and cfg["lambda_init"] == 1.0 and cfg["lambda_decay"] == 0.0003
+    assert lambda_at(0, cfg["lambda_init"], cfg["lambda_decay"]) == 1.0
+    assert abs(lambda_at(10_000, 1.0, 0.0003) - 0.25) < 1e-9  # 1 / (1 + 3)
+    assert lambda_at(10_000, 0.5, 0.0) == 0.5  # decay 0 -> constant

@@ -6,7 +6,13 @@ encoder: BAAI/bge-small-en-v1.5
 
 use_planner_reward: true     # Progressive Planning (PP)
 use_legat: true              # lookahead graph attention
-lambda_hop: 0.5              # λ in R_h = λ·cos(r_g, r_h)
+# Per-hop reward R_h = λ·cos(r_g, r_h) with λ decaying over training (paper Eq. 14):
+#   λ(n) = lambda_init / (1 + lambda_decay · n),  n = training episodes so far
+# Paper: lambda_init=1, lambda_decay=0.0003. The paper doesn't define "episode", and its constant
+# assumes one dataset size, so re-tune lambda_decay for ours (PQL has 2k train questions, MetaQA 114k).
+# lambda_decay: 0 gives a constant λ = lambda_init (paper Table 5 tried 0.2 / 0.5 / 0.7 / 1.0).
+lambda_init: 1.0
+lambda_decay: 0.0003
 lookahead_loss_weight: 0.1
 legat_layers: 2
 
