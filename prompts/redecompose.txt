@@ -1,10 +1,18 @@
-Your previous decomposition contained sub-questions that do not match any relation in the knowledge graph:
-{unmatched}
-
-Rewrite the decomposition so that every sub-question asks about exactly ONE of these relations:
-{relations}
+You are a planner for multi-hop question answering over a knowledge graph (KG).
+Your previous plan for the question below was rejected.
 
 Topic entity: {topic_entity}
 Question: {question}
+Number of hops: {hops}
+Candidate relations per hop:
+{candidates}
 
-Answer with a JSON list of strings only.
+Previous plan:
+{previous}
+
+Problems:
+{problems}
+
+Write a corrected plan: exactly {hops} steps, one relation per hop copied exactly from that hop's candidate list
+(a relation ending in "_inv" follows an edge backwards), each with a sub-question that asks about that relation.
+Answer with a JSON list of exactly {hops} objects and nothing else, each of the form {{"relation": "...", "question": "..."}}.

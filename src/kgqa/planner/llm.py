@@ -3,18 +3,19 @@ import json
 import re
 
 
-def parse_subquestions(text: str) -> list[str]:
-    """Extract the first JSON list of strings from an LLM reply; fall back to numbered/bulleted lines."""
-    match = re.search(r"\[.*?\]", text, flags=re.S)
-    if match:
-        try:
-            items = json.loads(match.group(0))
-            if isinstance(items, list):
-                return [str(s).strip() for s in items if str(s).strip()]
-        except json.JSONDecodeError:
-            pass
-    lines = [re.sub(r"^\s*(\d+[.)]|[-*])\s*", "", line).strip() for line in text.splitlines()]
-    return [line for line in lines if line.endswith("?")]
+def parse_plan(text: str) -> list[dict]:
+    """Extract [{"relation": str, "question": str}, ...] from an LLM reply; [] if nothing parses."""
+    match = re.search(r"\[.*\]", text, flags=re.S)  # greedy: the list contains nested {...}
+    if not match:
+        return []
+    try:
+        items = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(items, list):
+        return []
+    return [{"relation": str(it.get("relation", "")).strip(), "question": str(it.get("question", "")).strip()}
+            for it in items if isinstance(it, dict)]
 
 
 class VLLMPlanner:

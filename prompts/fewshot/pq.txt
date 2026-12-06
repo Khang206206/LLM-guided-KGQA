@@ -1,0 +1,9 @@
+Topic entity: audrey_hepburn
+Question: what is the place of death of audrey_hepburn 's husband ?
+Number of hops: 2
+Answer: [{"relation": "spouse", "question": "Who is audrey_hepburn's spouse?"}, {"relation": "place_of_death", "question": "Where did that person die?"}]
+
+Topic entity: charles_v_holy_roman_emperor
+Question: what is the name of the spouse of kid of charles_v_holy_roman_emperor 's husband ?
+Number of hops: 3
+Answer: [{"relation": "spouse", "question": "Who is charles_v_holy_roman_emperor's spouse?"}, {"relation": "children", "question": "Who are that person's children?"}, {"relation": "spouse", "question": "Who is that child's spouse?"}]

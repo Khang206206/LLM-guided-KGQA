@@ -3,18 +3,24 @@
 backend: auto                       # auto (try vllm, fall back to hf) | vllm | hf
 model: Qwen/Qwen2.5-7B-Instruct-AWQ
 dtype: float16                      # T4 has no bf16
-max_model_len: 4096                 # PQL has ~411 relations -> long prompts
+max_model_len: 4096                 # prompts list only per-hop candidate relations: <= ~1k tokens
 gpu_memory_utilization: 0.90
 tensor_parallel_size: 1             # 2 on Kaggle T4 x2
 temperature: 0.0
-max_new_tokens: 256
+max_new_tokens: 384                 # 3 hops x (long PQL relation name + sub-question) in JSON
 batch_size: 64                      # questions per planner call (vllm batches internally)
 # hf backend only (bitsandbytes 4-bit, no autoawq needed)
 hf_model: Qwen/Qwen2.5-7B-Instruct
 hf_batch_size: 8
 prompt: prompts/decompose.txt
 redecompose_prompt: prompts/redecompose.txt
-# KG-alignment check (paper: tau = 0.6 with BERT); re-tune for the encoder below
-encoder: BAAI/bge-small-en-v1.5
+fewshot_dir: prompts/fewshot        # <family>.txt, family = dataset name before the first "-" (metaqa, pq, pql)
+# KG-alignment check (paper: tau = 0.6 with BERT); re-tune for the encoder below.
+# Multilingual so Vietnamese questions can be used later without retraining.
+# NOTE: e5 cosines sit in ~0.70-0.85 even for unrelated pairs, so tau=0.6 currently filters nothing;
+# tune it from the stored per-hop `scores` (e.g. against PQ gold paths) after the first real run.
+encoder: intfloat/multilingual-e5-small
+encoder_query_prefix: "query: "     # E5 convention: sub-questions are queries,
+encoder_passage_prefix: "passage: " # relation names are passages
 tau: 0.6
 max_retries: 2

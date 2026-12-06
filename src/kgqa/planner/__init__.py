@@ -1,4 +1,5 @@
-from .alignment import align_subquestions
-from .llm import build_planner, cli_overrides, parse_subquestions
+from .alignment import candidate_relations, check_plan, follow_path, relation_scores
+from .llm import build_planner, cli_overrides, parse_plan
 
-__all__ = ["align_subquestions", "build_planner", "cli_overrides", "parse_subquestions"]
+__all__ = ["build_planner", "candidate_relations", "check_plan", "cli_overrides", "follow_path", "parse_plan",
+           "relation_scores"]

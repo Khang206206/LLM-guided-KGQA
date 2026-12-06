@@ -1,0 +1,9 @@
+Topic entity: Success_Express
+Question: what is the works of Success_Express 's organism_type ?
+Number of hops: 2
+Answer: [{"relation": "__biology__organism__organism_type", "question": "What organism type is Success_Express?"}, {"relation": "__book__book_subject__works", "question": "Which works are about that organism type?"}]
+
+Topic entity: Believe
+Question: what is the recording of tracks of Believe 's song ?
+Number of hops: 3
+Answer: [{"relation": "__music__recording__song", "question": "What song is the recording Believe of?"}, {"relation": "__music__recording__tracks", "question": "Which tracks are recordings of that song?"}, {"relation": "__music__release_track__recording", "question": "What recording does each of those tracks contain?"}]

@@ -1,0 +1,14 @@
+Topic entity: jacques tati
+Question: which films are about jacques tati
+Number of hops: 1
+Answer: [{"relation": "has_tags_inv", "question": "Which films are tagged with jacques tati?"}]
+
+Topic entity: Maureen Medved
+Question: what genres do the movies written by Maureen Medved fall under
+Number of hops: 2
+Answer: [{"relation": "written_by_inv", "question": "Which movies were written by Maureen Medved?"}, {"relation": "has_genre", "question": "What genres do those movies have?"}]
+
+Topic entity: December Boys
+Question: who is listed as director of the movies starred by December Boys actors
+Number of hops: 3
+Answer: [{"relation": "starred_actors", "question": "Which actors starred in December Boys?"}, {"relation": "starred_actors_inv", "question": "Which movies did those actors star in?"}, {"relation": "directed_by", "question": "Who directed those movies?"}]

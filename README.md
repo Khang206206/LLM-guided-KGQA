@@ -57,9 +57,10 @@ Thiết kế dựa trên **PPRR** ([Li et al., Findings of ACL 2026](https://acl
 ```
               ┌─────────────────────── chỉ lúc train ───────────────────────┐
   câu hỏi ───►│ LLM planner (Qwen2.5-7B)                                    │
-              │   → chuỗi câu hỏi con có thứ tự  sq1, sq2, sq3              │
-              │   → kiểm tra khớp KG: mỗi sq phải khớp một relation         │
-              │     (cos ≥ τ), nếu không thì yêu cầu LLM tách lại           │
+              │   → mỗi hop: 1 relation chọn từ KG + 1 câu hỏi con          │
+              │   → kiểm tra khớp KG: đúng số hop, relation có thật, đường  │
+              │     đi tới được thực thể, cos(sq, relation) ≥ τ;            │
+              │     nếu không thì gửi lại lỗi để LLM sửa                    │
               └────────────────────────────┬────────────────────────────────┘
                                            │ reward theo từng hop + mục tiêu lookahead
                                            ▼
@@ -81,7 +82,8 @@ Phương pháp gồm bốn phần:
 | | Bài báo PPRR | Project này |
 |---|---|---|
 | Planner | GPT-4 (API) | **Qwen2.5-7B-Instruct**, 4-bit, chạy local trên T4 |
-| Encoder văn bản | BERT | **bge-small-en-v1.5** (tạm giữ τ = 0.6, sẽ tune lại) |
+| Encoder văn bản | BERT | **multilingual-e5-small** (đa ngôn ngữ, để thêm câu hỏi tiếng Việt sau; τ sẽ tune lại) |
+| Planner | Chỉ tách câu hỏi con | Mỗi hop LLM **chọn relation** từ danh sách relation có thật trong KG ở hop đó, được biết số hop và có few-shot |
 | Dataset | WebQSP, PQ, PQL, MetaQA | **MetaQA, PQ, PQL** |
 | Phần cứng | 2× NVIDIA A40 | 2× T4 (Kaggle) / 1× T4 16 GB (Colab) |
 
@@ -91,7 +93,7 @@ Phương pháp gồm bốn phần:
 |---|---|
 | Nền tảng | Python ≥ 3.10, PyTorch (fp16, vì T4 không hỗ trợ bf16) |
 | LLM planner | [Qwen2.5-7B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ) qua [vLLM](https://github.com/vllm-project/vllm); dự phòng: 🤗 Transformers + bitsandbytes 4-bit |
-| Encoder văn bản | [sentence-transformers](https://www.sbert.net/) · [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) |
+| Encoder văn bản | [sentence-transformers](https://www.sbert.net/) · [intfloat/multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) |
 | Embedding KG | ConvE (tự cài đặt, thiết kế theo [MultiHopKG](https://github.com/salesforce/MultiHopKG)) |
 | RL | REINFORCE với action dropout |
 | Cấu hình | YAML có kế thừa (`base:`) và biến `${var}` |
@@ -224,7 +226,7 @@ Cell đầu tiên của mỗi notebook tự làm các việc sau:
 ### Lưu ý khi chạy trên T4
 
 - **Độ chính xác số:** dùng fp16 ở mọi nơi, vì T4 không hỗ trợ bf16.
-- **Bộ nhớ planner:** Qwen2.5-7B-AWQ cần khoảng 5.5 GB VRAM. Đặt `max_model_len: 4096`, vì prompt của PQL liệt kê 411 relation.
+- **Bộ nhớ planner:** Qwen2.5-7B-AWQ cần khoảng 5.5 GB VRAM. Prompt chỉ liệt kê relation có thật quanh thực thể ở từng hop, nên dài tối đa khoảng 1.000 token (PQL); `max_model_len: 4096` là dư.
 - **Backend:** mặc định là `auto`, tức thử vLLM trước và tự chuyển sang HF 4-bit (bitsandbytes) nếu vLLM không chạy được trên T4 (compute capability 7.5). Có thể ép bằng `--backend vllm` hoặc `--backend hf`.
 - **Kaggle 2× T4:** thêm `--tp 2` để vLLM chia model ra hai GPU.
 
@@ -262,6 +264,8 @@ python scripts/run_planner.py --dataset pq-mix --split train
 ```
 
 Cả hai script nhận `--backend auto|vllm|hf` và `--tp N` để ghi đè config.
+
+Mỗi câu hỏi, LLM nhận số hop (chỉ dùng lúc train), vài ví dụ mẫu trong `prompts/fewshot/<metaqa|pq|pql>.txt` và danh sách relation có thật ở từng hop, rồi trả về một relation và một câu hỏi con cho mỗi hop. Kế hoạch sai (sai số hop, relation không có trong danh sách, đường đi không tới thực thể nào, hoặc cos < τ) được gửi lại kèm lỗi, tối đa `max_retries` lần. Mỗi dòng kết quả có thêm `valid` và `problems`.
 
 ### 4. Huấn luyện
 
@@ -326,7 +330,8 @@ Chất lượng planner trên PathQuestion được đo bằng tỉ lệ khớp 
 - [x] Đánh giá: Hits@1, F1, tách theo số hop, bảng `results.csv` chung
 - [x] Baseline LLM-only + notebook chạy thử trên T4 (`06_baselines_llm`)
 - [ ] Chạy thử trên T4 (Kaggle): backend, VRAM, giây/câu, điểm LLM-only
-- [ ] Tune lại τ cho bge-small dựa trên gold path của PathQuestion
+- [x] Planner chọn relation từ KG theo từng hop, có số hop và few-shot; encoder đa ngôn ngữ multilingual-e5-small
+- [ ] Tune lại τ cho multilingual-e5-small (cos của e5 thường nằm trong 0.70–0.85, nên τ = 0.6 hiện không lọc được gì)
 - [ ] Pretrain ConvE
 - [ ] Agent RL: môi trường, policy, reward theo câu hỏi con
 - [ ] Mạng lookahead LEGAT và loss lookahead

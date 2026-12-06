@@ -1,11 +1,18 @@
-You are a planner for multi-hop question answering over a knowledge graph.
-Decompose the question into an ORDERED list of simple sub-questions.
-Each sub-question must correspond to exactly ONE hop (one relation) in the knowledge graph,
-starting from the topic entity.
+You are a planner for multi-hop question answering over a knowledge graph (KG).
+Break the question into exactly {hops} ordered sub-questions, one per hop, starting from the topic entity.
+For each hop, choose exactly ONE relation from that hop's candidate list and copy its name exactly.
+A relation ending in "_inv" follows an edge backwards: if the KG stores (film, directed_by, person),
+then "directed_by" goes from a film to its director and "directed_by_inv" goes from a person to the films they directed.
 
+Examples:
+
+{examples}
+
+Now plan this question.
 Topic entity: {topic_entity}
-Relations available in the knowledge graph: {relations}
-
 Question: {question}
+Number of hops: {hops}
+Candidate relations per hop:
+{candidates}
 
-Answer with a JSON list of strings only, e.g. ["Which actors starred in X?", "Which films did those actors star in?"].
+Answer with a JSON list of exactly {hops} objects and nothing else, each of the form {{"relation": "...", "question": "..."}}.
