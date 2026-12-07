@@ -12,3 +12,13 @@ Topic entity: December Boys
 Question: who is listed as director of the movies starred by December Boys actors
 Number of hops: 3
 Answer: [{"relation": "starred_actors", "question": "Which actors starred in December Boys?"}, {"relation": "starred_actors_inv", "question": "Which movies did those actors star in?"}, {"relation": "directed_by", "question": "Who directed those movies?"}]
+
+Topic entity: Kismet
+Question: the films directed by the director of Kismet starred who
+Number of hops: 3
+Answer: [{"relation": "directed_by", "question": "Who directed Kismet?"}, {"relation": "directed_by_inv", "question": "Which films did that director direct?"}, {"relation": "starred_actors", "question": "Who starred in those films?"}]
+
+Topic entity: Kismet
+Question: the films that share directors with the film Kismet were released in which years
+Number of hops: 3
+Answer: [{"relation": "directed_by", "question": "Who directed Kismet?"}, {"relation": "directed_by_inv", "question": "Which films did that director direct?"}, {"relation": "release_year", "question": "In which years were those films released?"}]

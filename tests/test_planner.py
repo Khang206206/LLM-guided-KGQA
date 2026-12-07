@@ -51,3 +51,23 @@ def test_check_plan():
     _, problems = check_plan(good, 2, cands, KG, "film_a", FakeEncoder(orthogonal=True), 0.6)
     assert len(problems) == 2 and all("does not clearly ask" in p for p in problems)
     assert check_plan([], 2, cands, KG, "film_a", FakeEncoder(), 0.6)[1]
+
+
+def test_template_consensus():
+    from kgqa.data.qa import QAExample
+    from kgqa.planner.templates import consensus, fill_subquestions, pick_representatives
+
+    exs = [QAExample(f"q{i}", f"who directed {e}", e, ["x"], 1) for i, e in enumerate(["Kismet", "Heat", "Alien", "Tron"])]
+    exs.append(QAExample("q4", "what year is z", "z", ["x"], 1))
+    assert len(pick_representatives(exs, 3)) == 3 + 1 and pick_representatives(exs, 3) == pick_representatives(exs, 3)
+
+    def r(i, rels, valid=True, score=0.9):
+        return {"id": f"q{i}", "relations": rels, "subquestions": [f"Who directed {exs[i].topic_entity}?"],
+                "scores": [score], "valid": valid}
+    cons = consensus(exs, [r(0, ["directed_by"]), r(1, ["written_by"], score=0.8), r(2, ["directed_by"]),
+                           r(3, ["has_genre"], valid=False), r(4, ["has_year"], valid=False)])
+    t = cons["who directed <E>"]
+    assert t["relations"] == ["directed_by"] and t["n_valid"] == 3 and t["n_reps"] == 4
+    assert t["subquestions"] == ["Who directed <E>?"]
+    assert fill_subquestions(t["subquestions"], "Kismet") == ["Who directed Kismet?"]
+    assert cons["what year is <E>"]["relations"] is None
