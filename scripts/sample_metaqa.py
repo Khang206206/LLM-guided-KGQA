@@ -19,14 +19,10 @@ import random
 import shutil
 from collections import defaultdict
 
-from kgqa.data.qa import QAExample, load_qa, save_qa
+from kgqa.data.qa import QAExample, load_qa, question_template as template_of, save_qa
 from kgqa.utils.paths import DATA_DIR
 
 HOPS = (1, 2, 3)
-
-
-def template_of(ex: QAExample) -> str:
-    return ex.question.replace(ex.topic_entity, "<E>")
 
 
 def allocate(sizes: dict[str, int], budget: int, floor: int) -> dict[str, int]:
