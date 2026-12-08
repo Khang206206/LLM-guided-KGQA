@@ -22,3 +22,8 @@ Topic entity: Kismet
 Question: the films that share directors with the film Kismet were released in which years
 Number of hops: 3
 Answer: [{"relation": "directed_by", "question": "Who directed Kismet?"}, {"relation": "directed_by_inv", "question": "Which films did that director direct?"}, {"relation": "release_year", "question": "In which years were those films released?"}]
+
+Topic entity: French Kiss
+Question: the films written by the writer of French Kiss starred who
+Number of hops: 3
+Answer: [{"relation": "written_by", "question": "Who wrote French Kiss?"}, {"relation": "written_by_inv", "question": "Which films did that writer write?"}, {"relation": "starred_actors", "question": "Who starred in those films?"}]
