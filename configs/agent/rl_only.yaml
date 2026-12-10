@@ -1,0 +1,10 @@
+# K5 baseline: RL agent with terminal 0/1 reward only (no planner reward, no LEGAT, no KGE)
+base: configs/agent/pprr.yaml
+method: rl-only
+use_planner_reward: false
+use_legat: false
+max_actions: 256
+baseline_decay: 0.05
+grad_clip: 5.0
+eval_every: 1
+log_every: 50
