@@ -1,0 +1,8 @@
+Translate the following English knowledge-graph question into natural Vietnamese.
+Rules:
+1. Keep the topic entity "{topic_entity}" EXACTLY as written (verbatim, including underscores, spaces, and capitalization). Do not translate or alter it.
+2. Output ONLY the translated Vietnamese question, with no explanations, prefixes, or surrounding quotes.
+
+Topic entity: {topic_entity}
+English question: {question}
+Vietnamese question:

@@ -1,0 +1,48 @@
+% Compile with: pdflatex fig1_problem.tex (standalone PDF for ACL Short Paper Figure 1)
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily\small,
+    >=Stealth,
+    qbox/.style={draw=blue!60!black, fill=blue!6, rounded corners=4pt, align=center, inner sep=6pt},
+    topic/.style={draw=orange!80!black, fill=orange!15, rounded corners=4pt, thick, align=center, minimum height=0.8cm, inner xsep=8pt},
+    ent/.style={draw=teal!70!black, fill=teal!8, rounded corners=4pt, align=center, minimum height=0.8cm, inner xsep=8pt},
+    ans/.style={draw=green!60!black, fill=green!14, rounded corners=4pt, thick, align=center, minimum height=0.8cm, inner xsep=8pt},
+    dead/.style={draw=gray!60, fill=gray!10, rounded corners=4pt, align=center, text=gray!80!black, minimum height=0.7cm, inner xsep=6pt},
+    goldedge/.style={->, very thick, teal!70!black},
+    deadedge/.style={->, dashed, gray!70},
+    elabel/.style={font=\ttfamily\scriptsize, fill=white, inner sep=1.5pt}
+]
+
+% Question banner
+\node[qbox] (q) at (0, 2.2) {
+    \textbf{Question (3-hop, MetaQA):} ``Who is listed as director of the movies starred by \textit{December Boys} actors?''\\
+    \scriptsize Topic entity $e_0$: \texttt{December Boys} \quad|\quad Sub-questions: $sq_1$ (actors) $\rightarrow$ $sq_2$ (movies) $\rightarrow$ $sq_3$ (director)
+};
+
+% Gold 3-hop path
+\node[topic] (e0) at (-5.2, 0) {\textbf{December Boys}\\ \scriptsize ($e_0$)};
+\node[ent]   (e1) at (-1.5, 0) {Daniel Radcliffe\\ \scriptsize ($e_1$)};
+\node[ent]   (e2) at ( 2.3, 0) {The Woman in Black\\ \scriptsize ($e_2$)};
+\node[ans]   (e3) at ( 6.0, 0) {\textbf{James Watkins}\\ \scriptsize ($e_3$, Answer)};
+
+% Distractor / pruned branches
+\node[dead] (d1) at (-5.2, -1.6) {Rod Hardy};
+\node[dead] (d2) at (-1.5, -1.6) {2007};
+\node[dead] (d3) at ( 2.3, -1.6) {Jane Goldman};
+
+\draw[goldedge] (e0) -- node[elabel, above=2pt] {starred\_actors} (e1);
+\draw[goldedge] (e1) -- node[elabel, above=2pt] {starred\_actors\_inv} (e2);
+\draw[goldedge] (e2) -- node[elabel, above=2pt] {directed\_by} (e3);
+
+\draw[deadedge] (e0) -- node[elabel, left=2pt] {directed\_by} (d1);
+\draw[deadedge] (e0) -- node[elabel, below right=1pt] {release\_year} (d2);
+\draw[deadedge] (e2) -- node[elabel, left=2pt] {written\_by} (d3);
+
+\end{tikzpicture}
+\end{document}
