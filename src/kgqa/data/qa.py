@@ -28,3 +28,8 @@ def save_qa(examples: list[QAExample], path: str | Path) -> None:
 def load_qa(path: str | Path) -> list[QAExample]:
     with open(path, encoding="utf-8") as f:
         return [QAExample(**json.loads(line)) for line in f if line.strip()]
+
+
+def question_template(ex: QAExample) -> str:
+    """The question with its topic entity replaced by <E>. MetaQA questions come from ~500 such templates."""
+    return ex.question.replace(ex.topic_entity, "<E>")

@@ -69,3 +69,34 @@ def test_lambda_decay_config_and_schedule():
     assert lambda_at(0, cfg["lambda_init"], cfg["lambda_decay"]) == 1.0
     assert abs(lambda_at(10_000, 1.0, 0.0003) - 0.25) < 1e-9  # 1 / (1 + 3)
     assert lambda_at(10_000, 0.5, 0.0) == 0.5  # decay 0 -> constant
+
+
+def test_metaqa_template_sampling():
+    import random
+
+    from kgqa.data.qa import QAExample
+
+    sm = _load_script("sample_metaqa")
+    # allocation: hits the budget exactly, never exceeds a template's size, keeps rare templates whole
+    sizes = {"a": 1000, "b": 600, "c": 30, "d": 3}
+    quota = sm.allocate(sizes, budget=500, floor=10)
+    assert sum(quota.values()) == 500 and quota["d"] == 3 and quota["c"] >= 10
+    assert all(quota[t] <= sizes[t] for t in sizes)
+    assert quota["a"] > quota["b"]  # the rest is shared proportionally
+    assert sm.allocate(sizes, 500, 10) == quota  # deterministic
+    for bad in (dict(budget=2000, floor=10), dict(budget=20, floor=50)):
+        try:
+            sm.allocate(sizes, **bad)
+            raise AssertionError("expected ValueError")
+        except ValueError:
+            pass
+
+    # sampling: right count, original order, no duplicates, every template represented, same seed -> same result
+    exs = [QAExample(id=f"x-{i}", question=f"who directed {e}" if i % 3 else f"what year is {e}", topic_entity=e,
+                     answers=["a"], hops=1) for i, e in enumerate(f"film{i}" for i in range(300))]
+    picked = sm.sample_train(exs, 120, 5, random.Random(1))
+    ids = [e.id for e in picked]
+    assert len(picked) == 120 and len(set(ids)) == 120
+    assert ids == sorted(ids, key=lambda s: int(s.split("-")[1]))
+    assert {sm.template_of(e) for e in picked} == {"who directed <E>", "what year is <E>"}
+    assert [e.id for e in sm.sample_train(exs, 120, 5, random.Random(1))] == ids

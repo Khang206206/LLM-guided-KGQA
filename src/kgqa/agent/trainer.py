@@ -1,0 +1,201 @@
+"""Training / evaluation logic for the RL agent (scripts/train_agent.py is a thin CLI over this)."""
+import contextlib
+
+import numpy as np
+import torch
+
+from ..metrics import evaluate
+from .reward import terminal_reward
+from .rollout import beam_search, reinforce_loss, sample_rollouts
+
+
+def train_step(env, policy, optimizer, scaler, q_tokens, q_mask, topic_entities, answers: list[set[int]],
+               baseline: float, cfg: dict, device) -> tuple[dict, float]:
+    """One REINFORCE update on a batch of questions. Terminal 0/1 reward only (K5)."""
+    policy.train()
+    n_roll, T = cfg["num_rollouts"], cfg["max_hops"]
+    amp = torch.autocast("cuda", dtype=torch.float16) if cfg.get("fp16") and torch.device(device).type == "cuda" \
+        else contextlib.nullcontext()
+    with amp:
+        batch = sample_rollouts(env, policy, q_tokens, q_mask, topic_entities, n_roll, T, cfg["action_dropout"])
+        finals = batch.final_entities.tolist()
+        rewards = torch.zeros(len(finals), T, device=batch.log_probs.device)
+        rewards[:, -1] = torch.tensor([terminal_reward(e, answers[i // n_roll]) for i, e in enumerate(finals)])
+        loss, stats = reinforce_loss(batch, rewards, baseline, cfg["gamma"], cfg["entropy_beta"])
+    optimizer.zero_grad(set_to_none=True)
+    scaler.scale(loss).backward()
+    scaler.unscale_(optimizer)
+    stats["grad_norm"] = float(torch.nn.utils.clip_grad_norm_(policy.parameters(), cfg["grad_clip"]))
+    scaler.step(optimizer)
+    scaler.update()
+    mean_r = rewards[:, -1].mean().item()
+    stats["reward"] = mean_r
+    return stats, (1 - cfg["baseline_decay"]) * baseline + cfg["baseline_decay"] * mean_r
+
+
+def evaluate_baselines(env, examples, seed: int = 42) -> dict:
+    """Reference points the trained agent must clearly beat: stay at the topic entity; uniform random walk; unreachable share."""
+    kg = env.kg
+    stay = {ex.id: {"ranked": [ex.topic_entity], "predicted": [ex.topic_entity]} for ex in examples}
+    known = [ex for ex in examples if ex.topic_entity in kg.entity2id]
+    gen = torch.Generator().manual_seed(seed)
+    cur = torch.tensor([kg.entity2id[ex.topic_entity] for ex in known], dtype=torch.long)
+    for _ in range(env.max_hops):
+        _, ent, mask = env.actions(cur)
+        pick = torch.multinomial(mask.float(), 1, generator=gen)[:, 0]
+        cur = ent[torch.arange(len(cur)), pick]
+    walk = {ex.id: {"ranked": [kg.id2entity[int(e)]], "predicted": [kg.id2entity[int(e)]]} for ex, e in zip(known, cur)}
+    bad, total = env.count_unreachable(examples)
+    return {"stay": evaluate(stay, examples), "random_walk": evaluate(walk, examples),
+            "unreachable_dev": {"n": bad, "total": total, "pct": bad / max(1, total)}}
+
+
+def evaluate_policy(env, policy, bank, examples, cfg: dict, device) -> tuple[dict, list[dict]]:
+    """Beam search over `examples`; ids -> names; questions with a topic entity outside the KG get an empty prediction."""
+    kg = env.kg
+    q_all = bank.index_examples(examples)
+    names = lambda ids: [kg.id2entity[int(i)] for i in ids]  # noqa: E731
+    rel_name = lambda r: "NO_OP" if r == env.no_op_rel else kg.id2relation[r]  # noqa: E731
+    records = {ex.id: {"id": ex.id, "ranked": [], "predicted": [], "best_path": [], "best_score": None} for ex in examples}
+    known = [i for i, ex in enumerate(examples) if ex.topic_entity in kg.entity2id]
+    size = cfg.get("eval_batch_size", 64)
+    for s in range(0, len(known), size):
+        chunk = known[s : s + size]
+        toks, mask = bank.gather(torch.tensor([q_all[i] for i in chunk], device=device))
+        topics = torch.tensor([kg.entity2id[examples[i].topic_entity] for i in chunk], device=device)
+        for i, res in zip(chunk, beam_search(env, policy, toks, mask, topics, cfg["beam_size"], cfg["max_hops"])):
+            records[examples[i].id].update(
+                ranked=names(res.ranked_entities), predicted=names(sorted(res.predicted_entities)),
+                best_path=[rel_name(r) for r in res.best_rel_path], best_score=res.best_score)
+    return evaluate(records, examples), list(records.values())
+
+
+# ---------------------------------------------------------------- checkpoints and the training loop
+
+import json  # noqa: E402
+import random  # noqa: E402
+import time  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from ..data.kg import KnowledgeGraph  # noqa: E402
+from ..data.qa import load_qa  # noqa: E402
+from ..encoders.text_encoder import QuestionBank, TextEncoder  # noqa: E402
+from ..results import log_result  # noqa: E402
+from ..utils.paths import DATA_DIR, OUTPUT_DIR  # noqa: E402
+from ..utils.seed import set_seed  # noqa: E402
+from .env import KGEnv  # noqa: E402
+from .policy import PolicyNet  # noqa: E402
+
+
+def save_checkpoint(path, *, policy, optimizer, scaler, baseline, global_step, epoch, best_dev_hits1, kg, cfg) -> None:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    torch.save({"model": policy.state_dict(), "optimizer": optimizer.state_dict(), "scaler": scaler.state_dict(),
+                "baseline": baseline, "global_step": global_step, "epoch": epoch, "best_dev_hits1": best_dev_hits1,
+                "rng_state": {"python": random.getstate(), "numpy": np.random.get_state(), "torch": torch.get_rng_state()},
+                "entity2id": kg.entity2id, "relation2id": kg.relation2id, "config": cfg}, path)
+
+
+def load_checkpoint(path, *, policy, optimizer, scaler, kg, device) -> dict:
+    ck = torch.load(path, map_location=device, weights_only=False)
+    if ck["entity2id"] != kg.entity2id or ck["relation2id"] != kg.relation2id:
+        raise ValueError(f"{path} was trained on a different KG (entity/relation ids differ)")
+    policy.load_state_dict(ck["model"])
+    optimizer.load_state_dict(ck["optimizer"])
+    scaler.load_state_dict(ck["scaler"])
+    random.setstate(ck["rng_state"]["python"])
+    np.random.set_state(ck["rng_state"]["numpy"])
+    torch.set_rng_state(ck["rng_state"]["torch"].cpu())
+    return {k: ck[k] for k in ("baseline", "global_step", "epoch", "best_dev_hits1")}
+
+
+def _fmt(m: dict) -> str:
+    by_hop = " ".join(f"{k}={v['hits@1']:.3f}" for k, v in m.get("by_hop", {}).items())
+    return f"Hits@1={m['hits@1']:.4f} F1={m['f1']:.4f} n={m['n']} {by_hop}"
+
+
+def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: bool = False, encoder=None,
+          data_dir=None, output_dir=None) -> dict:
+    data_dir, output_dir = Path(data_dir or DATA_DIR), Path(output_dir or OUTPUT_DIR)
+    set_seed(seed)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    ds = data_dir / "processed" / dataset
+    kg = KnowledgeGraph.from_tsv(ds / "kb.tsv", add_inverse=True)
+    train_all, dev = load_qa(ds / "train.jsonl"), load_qa(ds / "dev.jsonl")
+    train_ex = [e for e in train_all if e.topic_entity in kg.entity2id]
+    if len(train_ex) < len(train_all):
+        print(f"skipped {len(train_all) - len(train_ex)} train questions whose topic entity is not in the KG")
+
+    encoder = encoder or TextEncoder.from_config(cfg, device=device)
+    bank = QuestionBank.build(train_all + dev, encoder).to(device)
+    env = KGEnv(kg, cfg["max_hops"], cfg["max_actions"])
+    base = evaluate_baselines(env, dev, seed)
+    print(f"reference points on dev: stay {_fmt(base['stay'])} | random_walk {_fmt(base['random_walk'])} | "
+          f"unreachable after edge cap: {base['unreachable_dev']['n']}/{base['unreachable_dev']['total']} "
+          f"({base['unreachable_dev']['pct']:.1%})")
+    env.to(device)
+
+    policy = PolicyNet(env.num_entities, env.num_relations, env.pad_ent, env.pad_rel, env.start_rel,
+                       max_hops=cfg["max_hops"], q_dim=bank.tokens.shape[-1], history_dim=cfg["history_dim"],
+                       hidden_dim=cfg["hidden_dim"]).to(device)
+    optimizer = torch.optim.Adam(policy.parameters(), lr=cfg["lr"])
+    scaler = torch.amp.GradScaler(enabled=bool(cfg.get("fp16")) and device == "cuda")
+    out = output_dir / "agent" / dataset / cfg["method"] / f"seed{seed}"
+    state = {"baseline": 0.0, "global_step": 0, "epoch": 0, "best_dev_hits1": -1.0}
+    if resume and (out / "last.pt").exists():
+        state = load_checkpoint(out / "last.pt", policy=policy, optimizer=optimizer, scaler=scaler, kg=kg, device=device)
+        print(f"resumed from {out / 'last.pt'} at step {state['global_step']}, epoch {state['epoch']}")
+
+    q_idx = torch.tensor(bank.index_examples(train_ex))
+    topics = torch.tensor([kg.entity2id[e.topic_entity] for e in train_ex])
+    answers = [{kg.entity2id[a] for a in e.answers if a in kg.entity2id} for e in train_ex]
+
+    def do_eval(tag: str) -> dict:
+        metrics, _ = evaluate_policy(env, policy, bank, dev, cfg, device)
+        print(f"[{tag}] dev {_fmt(metrics)}")
+        if metrics["hits@1"] > state["best_dev_hits1"]:
+            state["best_dev_hits1"] = metrics["hits@1"]
+            save_checkpoint(out / "best.pt", policy=policy, optimizer=optimizer, scaler=scaler, kg=kg, cfg=cfg,
+                            **{k: state[k] for k in ("baseline", "global_step", "epoch", "best_dev_hits1")})
+            print(f"  new best dev Hits@1 {state['best_dev_hits1']:.4f} -> best.pt")
+        return metrics
+
+    def save_last() -> None:
+        save_checkpoint(out / "last.pt", policy=policy, optimizer=optimizer, scaler=scaler, kg=kg, cfg=cfg,
+                        **{k: state[k] for k in ("baseline", "global_step", "epoch", "best_dev_hits1")})
+
+    started, stopped = time.perf_counter(), bool(steps and state["global_step"] >= steps)
+    for epoch in range(state["epoch"], cfg["epochs"]):
+        if stopped:
+            break
+        order = torch.randperm(len(train_ex), generator=torch.Generator().manual_seed(seed + epoch))
+        n_batches = (len(order) + cfg["batch_size"] - 1) // cfg["batch_size"]
+        for b in range(n_batches):
+            idx = order[b * cfg["batch_size"] : (b + 1) * cfg["batch_size"]]
+            toks, mask = bank.gather(q_idx[idx].to(device))
+            stats, state["baseline"] = train_step(env, policy, optimizer, scaler, toks, mask, topics[idx].to(device),
+                                                  [answers[i] for i in idx.tolist()], state["baseline"], cfg, device)
+            state["global_step"] += 1
+            stopped = bool(steps and state["global_step"] >= steps)
+            if state["global_step"] % cfg["log_every"] == 0 or b == n_batches - 1 or stopped:
+                print(f"[epoch {epoch + 1}/{cfg['epochs']} | step {state['global_step']}] loss={stats['loss']:.4f} "
+                      f"pg={stats['pg_loss']:.4f} ent={stats['entropy']:.3f} reward={stats['reward']:.3f} "
+                      f"baseline={state['baseline']:.3f} ({time.perf_counter() - started:.0f}s)")
+            if stopped:
+                break
+        state["epoch"] = epoch + (0 if stopped else 1)
+        if stopped or state["epoch"] % cfg["eval_every"] == 0:
+            do_eval(f"epoch {epoch + 1}")
+        save_last()
+    if (out / "last.pt").exists() is False:
+        save_last()
+
+    if (out / "best.pt").exists():
+        load_checkpoint(out / "best.pt", policy=policy, optimizer=optimizer, scaler=scaler, kg=kg, device=device)
+    metrics, records = evaluate_policy(env, policy, bank, dev, cfg, device)
+    out.mkdir(parents=True, exist_ok=True)
+    with open(out / "predictions_dev.jsonl", "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
+    log_result(cfg["method"], dataset, "dev", metrics, notes=f"seed={seed};steps={state['global_step']}",
+               path=output_dir / "results.csv")
+    print(f"final dev (best.pt): {_fmt(metrics)}")
+    return {"metrics": metrics, "global_step": state["global_step"], "baselines": base}
