@@ -28,9 +28,19 @@ _VI_DIACRITIC = re.compile(
 )
 
 
+_LABEL = re.compile(
+    r"^(?:(?:sure[,!.]?\s*)?here(?:'s| is) (?:the )?)?"
+    r"(?:vietnamese(?: question| translation)?|translation|bản dịch|câu hỏi(?: tiếng việt)?)\s*:\s*",
+    re.IGNORECASE,
+)
+
+
 def clean_reply(text: str) -> str:
-    """Strip surrounding quotes or accidental prefixes from LLM translation."""
-    s = text.strip().splitlines()[0].strip() if text.strip() else ""
+    """Pick the question line out of an LLM reply, dropping preambles, labels and quotes."""
+    lines = [_LABEL.sub("", line.strip()) for line in text.strip().splitlines()]
+    lines = [line for line in lines if line and not line.endswith(":")]
+    # A chatty preamble is usually English, so prefer the first line with Vietnamese diacritics.
+    s = next((line for line in lines if _VI_DIACRITIC.search(line)), lines[0] if lines else "")
     if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
         s = s[1:-1].strip()
     return s
@@ -82,6 +92,12 @@ def main(args: argparse.Namespace) -> None:
             if not pending:
                 break
             prompts = [template.format(topic_entity=ex.topic_entity, question=ex.question) for ex in pending]
+            if attempt > 1:
+                # temperature is 0, so the same prompt would give the same reply: say what was wrong.
+                prompts = [
+                    f"A previous translation was rejected: {', '.join(results[ex.id]['problems'])}. Fix this.\n\n{p}"
+                    for ex, p in zip(pending, prompts)
+                ]
             replies = llm.generate(prompts)
 
             next_pending: list[QAExample] = []
@@ -128,5 +144,5 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--max-retries", type=int, default=2)
     ap.add_argument("--backend", choices=["auto", "vllm", "hf"], default=None)
-    ap.add_argument("--tensor-parallel-size", type=int, default=None)
+    ap.add_argument("--tp", type=int, default=None)
     main(ap.parse_args())

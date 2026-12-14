@@ -79,11 +79,25 @@ def main(args: argparse.Namespace) -> None:
     best_mrr = -1.0
     best_valid: dict[str, float] = {}
     stale_evals = 0
+    start_epoch = 1
+    if (out_dir / "metrics.json").exists():
+        print(f"skip {args.dataset}: already finished ({out_dir / 'metrics.json'}; delete it to train more)")
+        return
+    if ckpt_path.exists():
+        ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+        if ckpt["entity2id"] != kg.entity2id or ckpt["relation2id"] != kg.relation2id:
+            raise ValueError(f"{ckpt_path} was trained on a different KG")
+        # shortcut: restarts from the best checkpoint with a fresh Adam state; save the optimizer if that hurts MRR.
+        model.load_state_dict(ckpt["state_dict"])
+        best_valid = ckpt["valid_metrics"]
+        best_mrr = best_valid["mrr"]
+        start_epoch = ckpt.get("epoch", 0) + 1
+        print(f"resumed from {ckpt_path} at epoch {start_epoch} (best valid MRR={best_mrr:.4f})")
 
     print(f"Training ConvE on {args.dataset} ({kg}) | train={len(train_triples)} valid={len(valid_triples)} test={len(test_triples)} | device={device}")
     t0 = time.perf_counter()
 
-    for epoch in range(1, cfg["epochs"] + 1):
+    for epoch in range(start_epoch, cfg["epochs"] + 1):
         model.train()
         total_loss = 0.0
         for h, r, y in loader:
@@ -115,6 +129,7 @@ def main(args: argparse.Namespace) -> None:
                         "entity2id": kg.entity2id,
                         "relation2id": kg.relation2id,
                         "valid_metrics": best_valid,
+                        "epoch": epoch,
                     },
                     ckpt_path,
                 )

@@ -85,9 +85,12 @@ class ConvE(nn.Module):
     @torch.no_grad()
     def score_triple(self, e_idx: torch.Tensor, r_idx: torch.Tensor, t_idx: torch.Tensor) -> torch.Tensor:
         """Return sigmoid probability f(e, r, t) in [0, 1] for specific tail entities."""
+        was_training = self.training
+        self.eval()  # no dropout or BatchNorm updates, whatever mode the caller left the model in
         x = self.encode_pair(e_idx, r_idx)
         t_emb = self.entity_emb(t_idx)
         logits = (x * t_emb).sum(dim=-1) + self.bias[t_idx]
+        self.train(was_training)
         return torch.sigmoid(logits)
 
 
@@ -101,12 +104,14 @@ def evaluate_filtered(
 ) -> dict[str, float]:
     """Compute filtered MRR and Hits@{1,3,10} on (h, r, t) triples."""
     model.eval()
-    ranks: list[int] = []
+    ranks: list[float] = []
     for start in range(0, len(triples), batch_size):
         batch = triples[start : start + batch_size]
         h = torch.tensor([x[0] for x in batch], dtype=torch.long, device=device)
         r = torch.tensor([x[1] for x in batch], dtype=torch.long, device=device)
         scores = model(h, r)  # (B, E)
+        if not torch.isfinite(scores).all():
+            raise ValueError("ConvE produced non-finite scores; training has diverged")
 
         for i, (hi, ri, ti) in enumerate(batch):
             target_score = scores[i, ti].item()
@@ -115,7 +120,9 @@ def evaluate_filtered(
                 mask_ids = [idx for idx in filt if idx != ti]
                 if mask_ids:
                     scores[i, mask_ids] = -1e9
-            rank = int((scores[i] > target_score).sum().item()) + 1
+            higher = int((scores[i] > target_score).sum().item())
+            ties = int((scores[i] == target_score).sum().item()) - 1  # excluding the target itself
+            rank = 1 + higher + ties / 2
             ranks.append(rank)
 
     n = max(len(ranks), 1)

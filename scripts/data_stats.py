@@ -16,15 +16,10 @@ from collections import Counter
 from pathlib import Path
 
 from kgqa.data.kg import read_triples
-from kgqa.data.qa import QAExample, load_qa
+from kgqa.data.qa import QAExample, load_qa, question_template
 from kgqa.utils.paths import DATA_DIR, OUTPUT_DIR
 
 DEFAULT_DATASETS = ["pq-mix", "pql-mix", "metaqa-1hop", "metaqa-2hop", "metaqa-3hop", "metaqa-30k"]
-
-
-def question_template(question: str, topic_entity: str) -> str:
-    """Replace the first occurrence of topic_entity with <E> to identify question templates."""
-    return question.replace(topic_entity, "<E>", 1) if topic_entity in question else question
 
 
 def compute_dataset_stats(dataset_dir: Path) -> dict:
@@ -37,7 +32,7 @@ def compute_dataset_stats(dataset_dir: Path) -> dict:
     all_qa = splits["train"] + splits["dev"] + splits["test"]
     hop_counts = Counter(ex.hops for ex in all_qa)
     ans_counts = [len(ex.answers) for ex in all_qa] or [0]
-    templates = {question_template(ex.question, ex.topic_entity) for ex in all_qa}
+    templates = {question_template(ex) for ex in all_qa}
 
     kb_path = dataset_dir / "kb.tsv"
     triples = read_triples(kb_path) if kb_path.exists() else []
