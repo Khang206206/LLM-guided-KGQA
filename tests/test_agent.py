@@ -437,9 +437,11 @@ def test_toy_reinforce_learns():
     scaler = torch.amp.GradScaler(enabled=False)
     toks, mask, topics, answers = toy_batch(kg, bank, exs)
     base = 0.0
+    # Strong entropy bonus: at CFG's 0.02 about half of all RNG seeds get stuck below 100% (0.3 passed 20/20).
+    cfg = dict(CFG, entropy_beta=0.3)
     for _ in range(300):
-        _, base = train_step(env, pol, opt, scaler, toks, mask, topics, answers, base, CFG, "cpu")
-    metrics, _ = evaluate_policy(env, pol, bank, exs, CFG, "cpu")
+        _, base = train_step(env, pol, opt, scaler, toks, mask, topics, answers, base, cfg, "cpu")
+    metrics, _ = evaluate_policy(env, pol, bank, exs, cfg, "cpu")
     assert metrics["hits@1"] == 1.0
 
 
