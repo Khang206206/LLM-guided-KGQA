@@ -18,11 +18,11 @@ Agent nhận câu hỏi và thực thể chủ đề, đi tối đa 3 bước tr
 
 ## 3. Các cách đã cân nhắc (mã hóa câu hỏi, Eq. 4–6)
 
-| Cách | Mô tả | Đổi lại |
-|---|---|---|
+| Cách            | Mô tả                                                                                            | Đổi lại                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
 | **A (đã chọn)** | `multilingual-e5-small` đóng băng, lấy vector từng token, lưu sẵn; train phần chiếu và attention | Đúng cấu trúc Eq. 4–6, nhanh, dùng được cho tiếng Việt; khác bài báo ở encoder |
-| B | GloVe 300d + Transformer 2 lớp 4 head, train từ đầu (như bài báo) | Sát bài báo; GloVe không có tiếng Việt |
-| C | Một vector e5 cho cả câu, không attention | Đơn giản; bỏ một thành phần của bài báo |
+| B               | GloVe 300d + Transformer 2 lớp 4 head, train từ đầu (như bài báo)                                | Sát bài báo; GloVe không có tiếng Việt                                         |
+| C               | Một vector e5 cho cả câu, không attention                                                        | Đơn giản; bỏ một thành phần của bài báo                                        |
 
 Khang chọn A ngày 09/12.
 
