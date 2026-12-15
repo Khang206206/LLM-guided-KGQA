@@ -165,7 +165,7 @@ LLM-guided-KGQA/
 │   ├── agent/                  #   môi trường, policy, LEGAT, reward
 │   ├── baselines/              #   LLM-only
 │   └── utils/                  #   đường dẫn, seed, thông tin GPU
-├── notebooks/                  # notebook "mỏng" cho Kaggle/Colab: 00_setup_env … 06_baselines_llm
+├── notebooks/                  # notebook "mỏng" cho Kaggle/Colab: 00_setup_env … 07_translate_vi
 ├── tests/                      # unit test chạy trên CPU
 ├── docs/                       # báo cáo, hình, đối chiếu bài báo ↔ code, related work
 ├── data/                       # (gitignore) raw/ và processed/
@@ -221,7 +221,9 @@ Cell đầu tiên của mỗi notebook tự làm các việc sau:
 | `03_llm_decomposition` | Chạy planner Qwen, lưu câu hỏi con, đo chất lượng tách câu hỏi |
 | `04_train_agent` | Train agent RL (chạy tiếp được nếu bị ngắt) |
 | `05_eval_ablation` | So sánh model đầy đủ với bản bỏ PP và bản bỏ LEGAT |
+| `05_rl_only` | Train baseline RL-only, 3 seed × 3 dataset, chạy song song trên 2 GPU |
 | `06_baselines_llm` | **Chạy thử trên T4**: chọn backend, đo VRAM và tốc độ; baseline LLM-only; ước lượng thời gian của planner |
+| `07_translate_vi` | Dịch 500 câu test mỗi dataset sang tiếng Việt bằng Qwen, kiểm tra tự động |
 
 ### Lưu ý khi chạy trên T4
 
@@ -244,6 +246,8 @@ Mọi script đọc hai biến môi trường `KGQA_DATA_DIR` và `KGQA_OUTPUT_D
 bash scripts/download_data.sh all        # hoặc: pathquestion | metaqa
 python scripts/prepare_pathquestion.py
 python scripts/prepare_metaqa.py
+python scripts/sample_metaqa.py          # metaqa-30k: 30k câu train mỗi hop, lấy mẫu theo template, seed 42
+python scripts/data_stats.py             # bảng thống kê dữ liệu -> outputs/stats/
 ```
 
 ### 2. Baseline LLM-only và chạy thử trên T4
@@ -269,16 +273,25 @@ Mỗi câu hỏi, LLM nhận số hop (chỉ dùng lúc train), vài ví dụ m�
 
 ### 4. Huấn luyện
 
-> 🚧 `train_kge.py` và `train_agent.py` hiện chỉ là khung và báo `NotImplementedError` (xem [Lộ trình](#lộ-trình)). Các lệnh dưới đây là giao diện dự kiến.
+```bash
+# ConvE -> outputs/kge/<dataset>/conve.pt + metrics.json; bỏ qua dataset đã có metrics.json, chạy tiếp từ conve.pt
+python scripts/train_kge.py --dataset pq-mix
+# baseline RL-only (reward 0/1) -> outputs/agent/<dataset>/rl-only/seed<k>/{last,best}.pt
+python scripts/train_agent.py --dataset pq-mix --seed 0
+python scripts/train_agent.py --dataset pq-mix --steps 10 --seed 0   # chạy thử
+```
+
+- `configs/kge/conve.yaml` có mục `datasets:` để đặt riêng cho từng dataset (PQ/PQL dùng batch 128, patience 40 vì KG nhỏ).
+- `best.pt` được chọn theo **dev Hits@1**; mỗi lần train ghi một dòng `split=dev` vào `outputs/results.csv`.
+- 🚧 Reward theo câu hỏi con (PP), LEGAT, nạp ConvE vào agent và đánh giá test của agent đang làm (tuần 2). Các config `pprr.yaml`, `ablation_no_pp.yaml`, `ablation_no_legat.yaml` đã có nhưng chưa chạy được.
+
+### Dịch câu hỏi sang tiếng Việt
 
 ```bash
-python scripts/train_kge.py   --dataset pq-mix
-python scripts/train_agent.py --dataset pq-mix --config configs/agent/pprr.yaml --resume
-
-# ablation
-python scripts/train_agent.py --dataset pq-mix --config configs/agent/ablation_no_pp.yaml
-python scripts/train_agent.py --dataset pq-mix --config configs/agent/ablation_no_legat.yaml
+python scripts/translate_vi.py --tp 2 --datasets metaqa-1hop metaqa-2hop metaqa-3hop
 ```
+
+Kết quả ở `outputs/processed_vi/<dataset>-vi/` (`test.jsonl` + `kb.tsv`) và log từng câu ở `outputs/translate_vi/<dataset>/log.jsonl` (`ok`, `problems`). Câu không qua kiểm tra vẫn được ghi, có `ok=false`, để soát tay.
 
 ### 5. Đánh giá
 
@@ -309,12 +322,16 @@ Hits@1 (%) trên tập test:
 
 | Phương pháp | MetaQA-3H | MetaQA-Mix | PQ-Mix | PQL-Mix |
 |---|---|---|---|---|
-| LLM-only, Qwen2.5-7B (không dùng KG; mẫu 500 câu) | – | – | – | – |
+| LLM-only, Qwen2.5-7B (không dùng KG; mẫu 500 câu, PQL đủ 264 câu) | 27.4 | – | 17.0 | 11.0 |
 | Baseline RL (kiểu MultiHopKG) | – | – | – | – |
 | Của ta, bỏ tách câu hỏi con (w/o PP) | – | – | – | – |
 | Của ta, bỏ LEGAT | – | – | – | – |
 | **Của ta (đầy đủ)** | – | – | – | – |
 | *Bài báo PPRR (planner GPT-4), để tham khảo* | *99.5* | – | *96.9* | *98.1* |
+
+LLM-only MetaQA 1-hop / 2-hop: 15.0 / 10.6. Hits@1 của MetaQA-3H bị thổi phồng vì mỗi câu có nhiều đáp án (F1 chỉ 13.9).
+
+Baseline RL-only (reward 0/1, chưa dùng ConvE), **dev** Hits@1, trung bình ± độ lệch chuẩn 3 seed: PQ-Mix 86.5 ± 8.0, PQL-Mix 92.1 ± 1.9, MetaQA-Mix (metaqa-30k) 90.4 ± 0.4. Số test sẽ được điền vào bảng khi có.
 
 Chất lượng planner trên PathQuestion được đo bằng tỉ lệ khớp hoàn toàn giữa chuỗi relation mà planner chọn và gold path, báo trong `notebooks/03_llm_decomposition.ipynb`. Phần tổng quan các phương pháp liên quan xem [`docs/related_work.md`](docs/related_work.md).
 
@@ -329,11 +346,15 @@ Chất lượng planner trên PathQuestion được đo bằng tỉ lệ khớp 
 - [x] LLM planner: backend vLLM/HF, kiểm tra khớp KG, lưu kết quả chạy tiếp được (chưa chạy trên GPU)
 - [x] Đánh giá: Hits@1, F1, tách theo số hop, bảng `results.csv` chung
 - [x] Baseline LLM-only + notebook chạy thử trên T4 (`06_baselines_llm`)
-- [ ] Chạy thử trên T4 (Kaggle): backend, VRAM, giây/câu, điểm LLM-only
+- [x] Chạy thử trên T4 (Kaggle): backend, VRAM, giây/câu, điểm LLM-only
 - [x] Planner chọn relation từ KG theo từng hop, có số hop và few-shot; encoder đa ngôn ngữ multilingual-e5-small
-- [ ] Tune lại τ cho multilingual-e5-small (cos của e5 thường nằm trong 0.70–0.85, nên τ = 0.6 hiện không lọc được gì)
-- [ ] Pretrain ConvE
-- [ ] Agent RL: môi trường, policy, reward theo câu hỏi con
+- [x] Chốt τ = 0: kiểm tra plan theo cấu trúc (số hop, relation có trong danh sách, đường đi tới được thực thể) thay cho cosine, vì cos của e5 không phân biệt được hop đúng/sai
+- [x] Chạy planner cho toàn bộ tập train (PQ, PQL, MetaQA 90k câu theo template)
+- [x] Pretrain ConvE cho 3 KG
+- [x] Agent RL: môi trường, policy, REINFORCE, beam search; baseline RL-only 3 seed (dev)
+- [x] Dịch 500 câu test MetaQA 1/2/3-hop sang tiếng Việt
+- [ ] Agent: nạp ConvE, reward mềm, đánh giá test
+- [ ] Reward theo câu hỏi con (PP)
 - [ ] Mạng lookahead LEGAT và loss lookahead
 - [ ] Baseline RL thuần và các ablation (w/o PP, w/o LEGAT)
 
