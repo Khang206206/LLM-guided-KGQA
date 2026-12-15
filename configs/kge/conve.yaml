@@ -13,3 +13,9 @@ lr: 0.003
 batch_size: 512
 epochs: 200
 fp16: true
+patience: 5  # evaluations without a better valid MRR before stopping
+# The PQ KGs are tiny (~10 steps/epoch at batch 512): train MRR sits near 0.15 until ~1500 steps and reaches 1.0
+# by ~3000, so early stopping used to end the run on that plateau (train MRR 0.14 on pq-mix).
+datasets:
+  pq-mix: {batch_size: 128, patience: 40}
+  pql-mix: {batch_size: 128, patience: 40}

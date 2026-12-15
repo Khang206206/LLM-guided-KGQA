@@ -113,3 +113,21 @@ def test_train_kge_resumes_and_skips_finished(tmp_path, monkeypatch, capsys):
     assert "resumed" in capsys.readouterr().out
     tk.main(args)
     assert "skip" in capsys.readouterr().out
+
+
+def test_train_kge_applies_per_dataset_overrides(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("train_kge", root / "scripts" / "train_kge.py")
+    tk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tk)
+    ds = tmp_path / "data" / "processed" / "pq-mix"
+    ds.mkdir(parents=True)
+    (ds / "kb.tsv").write_text("".join(f"e{i}\tr{i % 2}\te{i + 1}\n" for i in range(40)), encoding="utf-8")
+    monkeypatch.setattr(tk, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(tk, "OUTPUT_DIR", tmp_path / "out")
+    tk.main(argparse.Namespace(config=str(root / "configs/kge/conve.yaml"), dataset="pq-mix", epochs=1,
+                               eval_every=1, patience=None, seed=42))
+    cfg = torch.load(tmp_path / "out" / "kge" / "pq-mix" / "conve.pt", weights_only=False)["config"]
+    assert (cfg["batch_size"], cfg["patience"]) == (128, 40)
+    assert "datasets" not in cfg

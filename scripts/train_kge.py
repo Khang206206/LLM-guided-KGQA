@@ -36,8 +36,11 @@ class OneToNDataset(Dataset):
 
 def main(args: argparse.Namespace) -> None:
     cfg = load_config(args.config)
+    cfg.update(cfg.pop("datasets", {}).get(args.dataset, {}))
     if args.epochs is not None:
         cfg["epochs"] = args.epochs
+    if args.patience is not None:
+        cfg["patience"] = args.patience
     set_seed(args.seed)
 
     kb_path = DATA_DIR / "processed" / args.dataset / "kb.tsv"
@@ -135,7 +138,7 @@ def main(args: argparse.Namespace) -> None:
                 )
             else:
                 stale_evals += 1
-                if stale_evals >= args.patience:
+                if stale_evals >= cfg["patience"]:
                     print(f"Early stopping at epoch {epoch} (best valid MRR={best_mrr:.4f})")
                     break
 
@@ -160,6 +163,6 @@ if __name__ == "__main__":
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--epochs", type=int, default=None)
     ap.add_argument("--eval-every", type=int, default=5)
-    ap.add_argument("--patience", type=int, default=5)
+    ap.add_argument("--patience", type=int, default=None)
     ap.add_argument("--seed", type=int, default=42)
     main(ap.parse_args())
