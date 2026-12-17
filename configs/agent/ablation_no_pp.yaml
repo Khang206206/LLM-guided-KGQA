@@ -1,4 +1,5 @@
 # Ablation: w/o Progressive Planning (no sub-question reward, no lookahead supervision from sub-questions)
 base: configs/agent/pprr.yaml
+method: rl+legat
 use_planner_reward: false
 lookahead_loss_weight: 0.0

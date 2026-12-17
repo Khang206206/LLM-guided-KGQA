@@ -5,8 +5,3 @@ use_kge_init: false          # inherited from pprr.yaml
 use_soft_reward: false
 use_planner_reward: false
 use_legat: false
-max_actions: 256
-baseline_decay: 0.05
-grad_clip: 5.0
-eval_every: 1
-log_every: 50

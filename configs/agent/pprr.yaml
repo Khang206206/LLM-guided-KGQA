@@ -1,4 +1,5 @@
 # RL agent (REINFORCE) with sub-question-guided reward + LEGAT lookahead policy
+method: pprr-full
 dataset: metaqa-3hop
 kge_ckpt: ${OUTPUT_DIR}/kge/${dataset}/conve.pt
 subq_file: ${OUTPUT_DIR}/planner/${dataset}/subq_train.jsonl
@@ -34,3 +35,8 @@ batch_size: 128
 epochs: 30
 fp16: true
 seed: 42
+max_actions: 256
+baseline_decay: 0.05
+grad_clip: 5.0
+eval_every: 1
+log_every: 50
