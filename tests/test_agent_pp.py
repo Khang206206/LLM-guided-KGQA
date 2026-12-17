@@ -146,3 +146,13 @@ def test_method_names_and_flags():
 
 def test_lambda_formula():
     assert lambda_at(0) == 1.0 and lambda_at(10 / 0.0003, decay=0.0003) == pytest.approx(1 / 11)
+
+
+def test_centered_reward_makes_noop_and_average_relation_equal(setup):
+    kg, env, exs, bank, tmp = setup
+    pp = PPReward.build(tmp / "subq.jsonl", exs, kg, FakeEncoder(), 3, center=True)
+    R = len(kg.relations)
+    row = torch.tensor([pp.row_of["q2"]])
+    every = torch.stack([pp.hop_rewards(row, torch.tensor([[r, R, R]]), 1.0)[0, 0] for r in range(R)])
+    assert every.mean().abs() < 1e-5                                   # a random relation is worth 0 on average
+    assert pp.hop_rewards(row, torch.tensor([[R, R, R]]), 1.0).abs().sum() == 0   # NO_OP is worth exactly 0

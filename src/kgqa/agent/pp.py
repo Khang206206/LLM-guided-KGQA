@@ -14,13 +14,20 @@ from ..data.kg import relation_to_text
 
 
 class PPReward:
-    def __init__(self, guide_vecs: torch.Tensor, rel_table: torch.Tensor, row_of: dict[str, int]):
+    def __init__(self, guide_vecs: torch.Tensor, rel_table: torch.Tensor, row_of: dict[str, int], center: bool = False):
         self.guide_vecs = guide_vecs  # [Q, T, d] r_g per question and hop (0 where there is no sub-question)
         self.rel_table = rel_table    # [R + 3, d] unit relation vectors; NO_OP / PAD / START rows are 0
         self.row_of = row_of          # question id -> row in guide_vecs (valid plans only)
+        self.num_real = rel_table.shape[0] - 3
+        # optional centring: e5 cosines between relation texts are all ~0.87, so the raw reward is mostly "took a real
+        # relation (>=0.8) rather than NO_OP (0)". Subtracting the mean cosine of r_g to all relations makes a random
+        # relation worth 0 on average, like NO_OP.
+        self.center = center
+        self.offset = (guide_vecs @ rel_table[: self.num_real].T).mean(-1)  # [Q, T]
 
     @classmethod
-    def build(cls, subq_path, examples, kg, encoder, max_hops: int = 3, cache_path=None) -> "PPReward":
+    def build(cls, subq_path, examples, kg, encoder, max_hops: int = 3, cache_path=None,
+              center: bool = False) -> "PPReward":
         """examples: the training questions. Valid plans = rows with valid=true and one sub-question per relation."""
         want = {ex.id for ex in examples}
         plans = {}
@@ -54,19 +61,22 @@ class PPReward:
         guide_vecs = rel_vecs[guide] * hop_exists[..., None]
         n_special = 3  # NO_OP, PAD, START
         table = torch.cat([rel_vecs, torch.zeros(n_special, rel_vecs.shape[1])])
-        return cls(guide_vecs, table, {i: row for row, i in enumerate(ids)})
+        return cls(guide_vecs, table, {i: row for row, i in enumerate(ids)}, center)
 
     def rows(self, examples) -> torch.Tensor:
         """Row of each example's plan, -1 if it has none (invalid plan)."""
         return torch.tensor([self.row_of.get(ex.id, -1) for ex in examples], dtype=torch.long)
 
     def to(self, device) -> "PPReward":
-        self.guide_vecs, self.rel_table = self.guide_vecs.to(device), self.rel_table.to(device)
+        self.guide_vecs, self.rel_table, self.offset = (t.to(device) for t in (self.guide_vecs, self.rel_table, self.offset))
         return self
 
     def hop_rewards(self, plan_rows: torch.Tensor, rel_paths: torch.Tensor, lam: float) -> torch.Tensor:
         """plan_rows [B] (-1 = no plan), rel_paths [B, T] relation ids taken -> [B, T] rewards λ·cos(r_g, r_h)."""
         T = rel_paths.shape[1]
         guide = self.guide_vecs[plan_rows.clamp(min=0)][:, :T]                  # [B, T, d]
-        out = (guide * self.rel_table[rel_paths]).sum(-1) * lam
-        return out * (plan_rows >= 0)[:, None]
+        cos = (guide * self.rel_table[rel_paths]).sum(-1)
+        if self.center:
+            off = self.offset[plan_rows.clamp(min=0)][:, :T]
+            cos = (cos - off) * (rel_paths < self.num_real)  # NO_OP / PAD stay at 0
+        return cos * lam * (plan_rows >= 0)[:, None] * (guide.abs().sum(-1) > 0)
