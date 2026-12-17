@@ -213,7 +213,7 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
                                                   soft_reward, pp,
                                                   None if pp is None else plan_rows[idx].to(device),
                                                   lambda_at(state["global_step"] * cfg["batch_size"],
-                                                            cfg.get("lambda_init", 1.0), cfg.get("lambda_decay", 0.0)))
+                                                            float(cfg.get("lambda_init", 1.0)), float(cfg.get("lambda_decay", 0.0))))  # YAML reads 3e-4 as a string
             state["global_step"] += 1
             stopped = bool(steps and state["global_step"] >= steps)
             if state["global_step"] % cfg["log_every"] == 0 or b == n_batches - 1 or stopped:
