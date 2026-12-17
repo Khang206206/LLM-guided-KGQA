@@ -19,7 +19,7 @@ use_legat: true              # lookahead graph attention
 # assumes one dataset size, so re-tune lambda_decay for ours (PQL has 2k train questions, MetaQA 114k).
 # lambda_decay: 0 gives a constant λ = lambda_init (paper Table 5 tried 0.2 / 0.5 / 0.7 / 1.0).
 lambda_init: 1.0
-lambda_decay: 0.0003
+lambda_decay: 0            # K4: chosen on pq-mix dev (0: 91.84, 3e-4: 91.42, 3.5e-5: 89.59); differences are within noise
 lookahead_loss_weight: 0.1
 legat_layers: 2
 
