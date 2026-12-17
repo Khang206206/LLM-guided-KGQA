@@ -6,8 +6,9 @@ encoder: intfloat/multilingual-e5-small   # same encoder as the planner (multili
 encoder_query_prefix: "query: "
 encoder_passage_prefix: "passage: "
 
-use_kge_init: true           # policy embeddings start from ConvE (K1); must equal use_soft_reward
-use_soft_reward: true        # terminal reward f_KGE(e0, q, e_T) when the answer is missed
+use_kge_init: false          # K2: ConvE rejected (docs 2.6); flags kept for the appendix ablation
+use_soft_reward: false
+soft_reward_scale: 1.0      # f_KGE multiplier for missed rollouts
 use_planner_reward: true     # Progressive Planning (PP)
 use_legat: true              # lookahead graph attention
 # Per-hop reward R_h = λ·cos(r_g, r_h) with λ decaying over training (paper Eq. 14):

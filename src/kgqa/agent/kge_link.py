@@ -42,9 +42,10 @@ class SoftReward:
     "how plausibly is e_T linked to the topic entity by some relation". It needs no answers and no question text.
     """
 
-    def __init__(self, conve: ConvE, device):
+    def __init__(self, conve: ConvE, device, scale: float = 1.0):
         self.conve = conve.to(device).eval()
         self.num_rel = conve.num_relations
+        self.scale = scale  # f_KGE is multiplied by this, so a miss never looks like a hit
 
     @torch.no_grad()
     def __call__(self, topics: torch.Tensor, finals: torch.Tensor, n_roll: int) -> torch.Tensor:
@@ -56,4 +57,4 @@ class SoftReward:
         x = c.encode_pair(e, r).view(Bq, R, -1)                                     # [Bq, R, d]
         t = finals.view(Bq, n_roll)
         logits = torch.einsum("qrd,qnd->qnr", x, c.entity_emb(t)) + c.bias[t][..., None]
-        return torch.sigmoid(logits).amax(-1).reshape(-1)
+        return self.scale * torch.sigmoid(logits).amax(-1).reshape(-1)

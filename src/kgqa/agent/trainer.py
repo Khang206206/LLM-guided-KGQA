@@ -139,15 +139,13 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     policy = PolicyNet(env.num_entities, env.num_relations, env.pad_ent, env.pad_rel, env.start_rel,
                        max_hops=cfg["max_hops"], q_dim=bank.tokens.shape[-1], history_dim=cfg["history_dim"],
                        hidden_dim=cfg["hidden_dim"]).to(device)
-    if bool(cfg.get("use_kge_init")) != bool(cfg.get("use_soft_reward")):
-        raise ValueError("use_kge_init and use_soft_reward must be equal: results.csv notes only record kge=0|1")
     conve = None
     if cfg.get("use_kge_init") or cfg.get("use_soft_reward"):
         conve = load_conve(cfg["kge_ckpt"], kg, device)
         print(f"ConvE loaded from {cfg['kge_ckpt']} (init={bool(cfg.get('use_kge_init'))}, soft_reward={bool(cfg.get('use_soft_reward'))})")
     if cfg.get("use_kge_init"):
         init_embeddings_from_conve(policy, conve, kg)
-    soft_reward = SoftReward(conve, device) if cfg.get("use_soft_reward") else None
+    soft_reward = SoftReward(conve, device, cfg.get("soft_reward_scale", 1.0)) if cfg.get("use_soft_reward") else None
     optimizer = torch.optim.Adam(policy.parameters(), lr=cfg["lr"])
     scaler = torch.amp.GradScaler(enabled=bool(cfg.get("fp16")) and device == "cuda")
     out = output_dir / "agent" / dataset / cfg["method"] / f"seed{seed}"
@@ -207,8 +205,9 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "predictions_dev.jsonl", "w", encoding="utf-8") as f:
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
-    log_result(cfg["method"], dataset, "dev", metrics, notes=f"seed={seed} kge={int(bool(cfg.get('use_kge_init')))} train={dataset} "
-                     f"steps={state['global_step']}",
+    log_result(cfg["method"], dataset, "dev", metrics, notes=f"seed={seed} kge={int(bool(cfg.get('use_kge_init') and cfg.get('use_soft_reward')))} train={dataset} "
+                     f"steps={state['global_step']} kge_init={int(bool(cfg.get('use_kge_init')))} "
+                     f"soft={int(bool(cfg.get('use_soft_reward')))} soft_scale={cfg.get('soft_reward_scale', 1.0)}",
                path=output_dir / "results.csv")
     print(f"final dev (best.pt): {_fmt(metrics)}")
     return {"metrics": metrics, "global_step": state["global_step"], "baselines": base}

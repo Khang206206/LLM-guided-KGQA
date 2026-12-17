@@ -92,12 +92,9 @@ def test_train_end_to_end_with_kge(tmp_path):
                eval_every=1, log_every=1, use_kge_init=True, use_soft_reward=True, kge_ckpt=str(tmp_path / "conve.pt"))
     train(cfg, "toy", seed=0, encoder=FakeTokenEncoder(L=3, D=QD), data_dir=tmp_path / "data", output_dir=tmp_path / "out")
     assert "seed=0 kge=1 train=toy" in (tmp_path / "out" / "results.csv").read_text(encoding="utf-8")
-    with pytest.raises(ValueError, match="must be equal"):
-        train(dict(cfg, use_soft_reward=False), "toy", seed=0, encoder=FakeTokenEncoder(L=3, D=QD),
-              data_dir=tmp_path / "data", output_dir=tmp_path / "out2")
 
 
 def test_kge_config_flags():
     assert load_config("configs/agent/rl_only.yaml", dataset="pq-mix")["use_kge_init"] is False
     cfg = load_config("configs/agent/pprr.yaml", dataset="pq-mix")
-    assert cfg["use_kge_init"] and cfg["use_soft_reward"] and cfg["kge_ckpt"].endswith("kge/pq-mix/conve.pt")
+    assert cfg["use_kge_init"] is False and cfg["use_soft_reward"] is False and cfg["kge_ckpt"].endswith("kge/pq-mix/conve.pt")
