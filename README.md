@@ -279,6 +279,8 @@ python scripts/train_kge.py --dataset pq-mix
 # baseline RL-only (reward 0/1) -> outputs/agent/<dataset>/rl-only/seed<k>/{last,best}.pt
 python scripts/train_agent.py --dataset pq-mix --seed 0
 python scripts/train_agent.py --dataset pq-mix --steps 10 --seed 0   # chạy thử
+# ConvE (khởi tạo embedding + reward cuối mềm): --kge 1 (cần outputs/kge/<dataset>/conve.pt); mặc định rl_only.yaml = 0, pprr.yaml = 1
+python scripts/train_agent.py --dataset pq-mix --seed 0 --kge 1
 ```
 
 - `configs/kge/conve.yaml` có mục `datasets:` để đặt riêng cho từng dataset (PQ/PQL dùng batch 128, patience 40 vì KG nhỏ).

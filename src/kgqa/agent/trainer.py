@@ -10,8 +10,8 @@ from .rollout import beam_search, reinforce_loss, sample_rollouts
 
 
 def train_step(env, policy, optimizer, scaler, q_tokens, q_mask, topic_entities, answers: list[set[int]],
-               baseline: float, cfg: dict, device) -> tuple[dict, float]:
-    """One REINFORCE update on a batch of questions. Terminal 0/1 reward only (K5)."""
+               baseline: float, cfg: dict, device, soft_reward=None) -> tuple[dict, float]:
+    """One REINFORCE update on a batch of questions. Terminal reward: 1 on a gold answer, else f_KGE if `soft_reward` is given, else 0."""
     policy.train()
     n_roll, T = cfg["num_rollouts"], cfg["max_hops"]
     amp = torch.autocast("cuda", dtype=torch.float16) if cfg.get("fp16") and torch.device(device).type == "cuda" \
@@ -20,7 +20,8 @@ def train_step(env, policy, optimizer, scaler, q_tokens, q_mask, topic_entities,
         batch = sample_rollouts(env, policy, q_tokens, q_mask, topic_entities, n_roll, T, cfg["action_dropout"])
         finals = batch.final_entities.tolist()
         rewards = torch.zeros(len(finals), T, device=batch.log_probs.device)
-        rewards[:, -1] = torch.tensor([terminal_reward(e, answers[i // n_roll]) for i, e in enumerate(finals)])
+        soft = soft_reward(topic_entities, batch.final_entities, n_roll).tolist() if soft_reward else [None] * len(finals)
+        rewards[:, -1] = torch.tensor([terminal_reward(e, answers[i // n_roll], soft[i]) for i, e in enumerate(finals)])
         loss, stats = reinforce_loss(batch, rewards, baseline, cfg["gamma"], cfg["entropy_beta"])
     optimizer.zero_grad(set_to_none=True)
     scaler.scale(loss).backward()
@@ -84,6 +85,7 @@ from ..results import log_result  # noqa: E402
 from ..utils.paths import DATA_DIR, OUTPUT_DIR  # noqa: E402
 from ..utils.seed import set_seed  # noqa: E402
 from .env import KGEnv  # noqa: E402
+from .kge_link import SoftReward, init_embeddings_from_conve, load_conve  # noqa: E402
 from .policy import PolicyNet  # noqa: E402
 
 
@@ -137,6 +139,15 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     policy = PolicyNet(env.num_entities, env.num_relations, env.pad_ent, env.pad_rel, env.start_rel,
                        max_hops=cfg["max_hops"], q_dim=bank.tokens.shape[-1], history_dim=cfg["history_dim"],
                        hidden_dim=cfg["hidden_dim"]).to(device)
+    if bool(cfg.get("use_kge_init")) != bool(cfg.get("use_soft_reward")):
+        raise ValueError("use_kge_init and use_soft_reward must be equal: results.csv notes only record kge=0|1")
+    conve = None
+    if cfg.get("use_kge_init") or cfg.get("use_soft_reward"):
+        conve = load_conve(cfg["kge_ckpt"], kg, device)
+        print(f"ConvE loaded from {cfg['kge_ckpt']} (init={bool(cfg.get('use_kge_init'))}, soft_reward={bool(cfg.get('use_soft_reward'))})")
+    if cfg.get("use_kge_init"):
+        init_embeddings_from_conve(policy, conve, kg)
+    soft_reward = SoftReward(conve, device) if cfg.get("use_soft_reward") else None
     optimizer = torch.optim.Adam(policy.parameters(), lr=cfg["lr"])
     scaler = torch.amp.GradScaler(enabled=bool(cfg.get("fp16")) and device == "cuda")
     out = output_dir / "agent" / dataset / cfg["method"] / f"seed{seed}"
@@ -173,7 +184,8 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
             idx = order[b * cfg["batch_size"] : (b + 1) * cfg["batch_size"]]
             toks, mask = bank.gather(q_idx[idx].to(device))
             stats, state["baseline"] = train_step(env, policy, optimizer, scaler, toks, mask, topics[idx].to(device),
-                                                  [answers[i] for i in idx.tolist()], state["baseline"], cfg, device)
+                                                  [answers[i] for i in idx.tolist()], state["baseline"], cfg, device,
+                                                  soft_reward)
             state["global_step"] += 1
             stopped = bool(steps and state["global_step"] >= steps)
             if state["global_step"] % cfg["log_every"] == 0 or b == n_batches - 1 or stopped:
@@ -195,7 +207,8 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "predictions_dev.jsonl", "w", encoding="utf-8") as f:
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
-    log_result(cfg["method"], dataset, "dev", metrics, notes=f"seed={seed};steps={state['global_step']}",
+    log_result(cfg["method"], dataset, "dev", metrics, notes=f"seed={seed} kge={int(bool(cfg.get('use_kge_init')))} train={dataset} "
+                     f"steps={state['global_step']}",
                path=output_dir / "results.csv")
     print(f"final dev (best.pt): {_fmt(metrics)}")
     return {"metrics": metrics, "global_step": state["global_step"], "baselines": base}

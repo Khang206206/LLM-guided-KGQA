@@ -512,4 +512,4 @@ def test_train_resume_with_steps_already_done(tmp_path):
     rows = [json.loads(l) for l in (run / "predictions_dev.jsonl").read_text(encoding="utf-8").splitlines()]
     assert len(rows) == len(exs) and set(rows[0]) == {"id", "ranked", "predicted", "best_path", "best_score"}
     csv_text = (tmp_path / "out" / "results.csv").read_text(encoding="utf-8")
-    assert "rl-only" in csv_text and "seed=0;steps=3" in csv_text
+    assert "rl-only" in csv_text and "seed=0 kge=0 train=toy steps=3" in csv_text
