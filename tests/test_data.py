@@ -65,7 +65,7 @@ def test_lambda_decay_config_and_schedule():
     from kgqa.config import load_config
 
     cfg = load_config("configs/agent/ablation_no_legat.yaml")  # inherits from pprr.yaml
-    assert "lambda_hop" not in cfg and cfg["lambda_init"] == 1.0 and cfg["lambda_decay"] == 0.0003
+    assert "lambda_hop" not in cfg and cfg["lambda_init"] == 1.0 and cfg["lambda_decay"] == 0  # K4 picked 0 on pq-mix dev
     assert lambda_at(0, cfg["lambda_init"], cfg["lambda_decay"]) == 1.0
     assert abs(lambda_at(10_000, 1.0, 0.0003) - 0.25) < 1e-9  # 1 / (1 + 3)
     assert lambda_at(10_000, 0.5, 0.0) == 0.5  # decay 0 -> constant
