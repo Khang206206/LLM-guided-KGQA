@@ -28,7 +28,8 @@ def train_step(env, policy, optimizer, scaler, q_tokens, q_mask, topic_entities,
         if pp is not None:  # hop rewards from the planner's sub-questions (rows repeat once per rollout)
             hop = pp.hop_rewards(plan_rows.repeat_interleave(n_roll), batch.rel_paths, lam).to(rewards.device)
             rewards = rewards + hop
-        loss, stats = reinforce_loss(batch, rewards, baseline, cfg["gamma"], cfg["entropy_beta"])
+        loss, stats = reinforce_loss(batch, rewards, baseline, cfg["gamma"], cfg["entropy_beta"],
+                                     per_question=n_roll if cfg.get("baseline_mode") == "question" else 0)
     optimizer.zero_grad(set_to_none=True)
     scaler.scale(loss).backward()
     scaler.unscale_(optimizer)
@@ -240,7 +241,8 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     log_result(cfg["method"], dataset, "dev", metrics, notes=f"seed={seed} kge={int(bool(cfg.get('use_kge_init') and cfg.get('use_soft_reward')))} train={dataset} "
                      f"steps={state['global_step']} kge_init={int(bool(cfg.get('use_kge_init')))} "
                      f"soft={int(bool(cfg.get('use_soft_reward')))} soft_scale={cfg.get('soft_reward_scale', 1.0)}"
-                     + (f" lambda_decay={cfg['lambda_decay']} center={int(bool(cfg.get('hop_reward_center')))} guide={cfg.get('pp_guide', 'cosine')}" if pp is not None else ""),
+                     + (f" lambda_decay={cfg['lambda_decay']} center={int(bool(cfg.get('hop_reward_center')))} guide={cfg.get('pp_guide', 'cosine')}" if pp is not None else "")
+                     + f" baseline={cfg.get('baseline_mode', 'scalar')}",
                path=output_dir / "results.csv")
     print(f"final dev (best.pt): {_fmt(metrics)}")
     return {"metrics": metrics, "global_step": state["global_step"], "baselines": base}

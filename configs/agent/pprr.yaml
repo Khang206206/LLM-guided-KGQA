@@ -12,6 +12,7 @@ use_soft_reward: false
 soft_reward_scale: 1.0      # f_KGE multiplier for missed rollouts
 hop_reward_center: true      # subtract the mean cosine so a random relation is worth ~0 like NO_OP (raw cosines are all ~0.85; see docs)
 use_planner_reward: true     # Progressive Planning (PP)
+pp_guide: plan               # reward the hop that matches the planner's relation (K5 option 1); "cosine" = argmax cosine guide
 use_legat: true              # lookahead graph attention
 # Per-hop reward R_h = λ·cos(r_g, r_h) with λ decaying over training (paper Eq. 14):
 #   λ(n) = lambda_init / (1 + lambda_decay · n),  n = training episodes so far
@@ -38,6 +39,9 @@ fp16: true
 seed: 42
 max_actions: 256
 baseline_decay: 0.05
+# "question": baseline = mean return of the same question's rollouts, per step. Fixes pq-mix seed 1 getting stuck (dev 77.2 -> 89.9)
+# with the old global scalar baseline ("scalar", moving average), see docs K7. Applies to every variant.
+baseline_mode: question
 grad_clip: 5.0
 eval_every: 1
 log_every: 50

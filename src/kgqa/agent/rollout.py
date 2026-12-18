@@ -39,7 +39,7 @@ def sample_rollouts(env, policy, q_tokens: torch.Tensor, q_mask: torch.Tensor, t
 
 
 def reinforce_loss(batch: RolloutBatch, step_rewards: torch.Tensor, baseline: float, gamma: float = 0.95,
-                   entropy_beta: float = 0.02) -> tuple[torch.Tensor, dict[str, float]]:
+                   entropy_beta: float = 0.02, per_question: int = 0) -> tuple[torch.Tensor, dict[str, float]]:
     """G_t = sum_{k>=t} gamma^(k-t) r_k ; A_t = G_t - baseline ; loss = -(A.detach() * logp).sum(1).mean() - beta * entropy."""
     T = step_rewards.shape[1]
     returns = torch.zeros_like(step_rewards)
@@ -47,6 +47,9 @@ def reinforce_loss(batch: RolloutBatch, step_rewards: torch.Tensor, baseline: fl
     for t in reversed(range(T)):
         running = step_rewards[:, t] + gamma * running
         returns[:, t] = running
+    if per_question:  # rows are grouped by question: baseline = mean return of that question's rollouts at each step
+        grouped = returns.view(-1, per_question, T)
+        baseline = grouped.mean(1, keepdim=True).expand_as(grouped).reshape_as(returns)
     advantage = returns - baseline
     pg_loss = -(advantage.detach() * batch.log_probs).sum(1).mean()
     entropy = batch.entropies.sum(1).mean()

@@ -513,3 +513,16 @@ def test_train_resume_with_steps_already_done(tmp_path):
     assert len(rows) == len(exs) and set(rows[0]) == {"id", "ranked", "predicted", "best_path", "best_score"}
     csv_text = (tmp_path / "out" / "results.csv").read_text(encoding="utf-8")
     assert "rl-only" in csv_text and "seed=0 kge=0 train=toy steps=3" in csv_text
+
+
+def test_reinforce_loss_per_question_baseline():
+    # two questions x two rollouts: the baseline of each rollout is its own question's mean return, so advantages sum to 0 per question
+    lp = torch.zeros(4, 3, requires_grad=True)
+    batch = RolloutBatch(final_entities=torch.zeros(4, dtype=torch.long), log_probs=lp, entropies=torch.zeros(4, 3),
+                         rel_paths=torch.zeros(4, 3, dtype=torch.long), ent_paths=torch.zeros(4, 3, dtype=torch.long))
+    rew = torch.zeros(4, 3)
+    rew[:, -1] = torch.tensor([1.0, 0.0, 1.0, 1.0])  # question 0 mixed, question 1 all correct
+    loss, _ = reinforce_loss(batch, rew, baseline=123.0, gamma=1.0, entropy_beta=0.0, per_question=2)
+    loss.backward()
+    g = -lp.grad * 4  # d(loss)/d(logp) = -A / B, so A = -grad * B
+    assert torch.allclose(g[:, 0], torch.tensor([0.5, -0.5, 0.0, 0.0]))  # all-correct question: no gradient signal
