@@ -156,3 +156,19 @@ def test_centered_reward_makes_noop_and_average_relation_equal(setup):
     every = torch.stack([pp.hop_rewards(row, torch.tensor([[r, R, R]]), 1.0)[0, 0] for r in range(R)])
     assert every.mean().abs() < 1e-5                                   # a random relation is worth 0 on average
     assert pp.hop_rewards(row, torch.tensor([[R, R, R]]), 1.0).abs().sum() == 0   # NO_OP is worth exactly 0
+
+
+def test_plan_guide_uses_planner_relation(setup):
+    kg, env, exs, bank, tmp = setup
+    write_plans(tmp / "subq.jsonl", [plan("q2", ["a", "b"], rels=["r1", "r3"])])
+    pp = PPReward.build(tmp / "subq.jsonl", exs, kg, FakeEncoder(), 3, guide="plan")
+    enc = FakeEncoder()
+    rv = enc.encode([relation_to_text(r) for r in kg.relations], kind="passage")
+    r = kg.relation2id
+    row = torch.tensor([pp.row_of["q2"]])
+    got = pp.hop_rewards(row, torch.tensor([[r["r1"], r["r2"], r["r3"]]]), 1.0)[0]
+    assert got[0].item() == pytest.approx(1.0, abs=1e-5)                      # chose the plan's relation: cos = 1
+    assert got[1].item() == pytest.approx(float(rv[r["r3"]] @ rv[r["r2"]]), abs=1e-5)
+    assert got[2].item() == 0.0                                               # no third hop in the plan
+    with pytest.raises(ValueError):
+        PPReward.build(tmp / "subq.jsonl", exs, kg, FakeEncoder(), 3, guide="x")

@@ -176,7 +176,8 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     if cfg.get("use_planner_reward"):
         pp = PPReward.build(cfg["subq_file"], train_ex, kg, encoder, cfg["max_hops"],
                             cache_path=output_dir / "planner" / dataset / "subq_vecs.pt",
-                            center=bool(cfg.get("hop_reward_center"))).to(device)
+                            center=bool(cfg.get("hop_reward_center")),
+                            guide=cfg.get("pp_guide", "cosine")).to(device)
         plan_rows = pp.rows(train_ex)
         print(f"PP reward: valid plan for {int((plan_rows >= 0).sum())}/{len(train_ex)} train questions "
               f"(lambda_init={cfg['lambda_init']}, lambda_decay={cfg['lambda_decay']})")
@@ -239,7 +240,7 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     log_result(cfg["method"], dataset, "dev", metrics, notes=f"seed={seed} kge={int(bool(cfg.get('use_kge_init') and cfg.get('use_soft_reward')))} train={dataset} "
                      f"steps={state['global_step']} kge_init={int(bool(cfg.get('use_kge_init')))} "
                      f"soft={int(bool(cfg.get('use_soft_reward')))} soft_scale={cfg.get('soft_reward_scale', 1.0)}"
-                     + (f" lambda_decay={cfg['lambda_decay']} center={int(bool(cfg.get('hop_reward_center')))}" if pp is not None else ""),
+                     + (f" lambda_decay={cfg['lambda_decay']} center={int(bool(cfg.get('hop_reward_center')))} guide={cfg.get('pp_guide', 'cosine')}" if pp is not None else ""),
                path=output_dir / "results.csv")
     print(f"final dev (best.pt): {_fmt(metrics)}")
     return {"metrics": metrics, "global_step": state["global_step"], "baselines": base}

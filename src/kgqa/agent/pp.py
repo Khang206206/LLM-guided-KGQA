@@ -27,18 +27,30 @@ class PPReward:
 
     @classmethod
     def build(cls, subq_path, examples, kg, encoder, max_hops: int = 3, cache_path=None,
-              center: bool = False) -> "PPReward":
-        """examples: the training questions. Valid plans = rows with valid=true and one sub-question per relation."""
+              center: bool = False, guide: str = "cosine") -> "PPReward":
+        """examples: the training questions. Valid plans = rows with valid=true and one sub-question per relation.
+        guide="cosine": r_g = argmax_r cos(sub-question, r) as in the paper (Eq. 1).
+        guide="plan":   r_g = the relation the planner chose (already checked against the KG), no sub-question encoding."""
         want = {ex.id for ex in examples}
         plans = {}
         for line in Path(subq_path).read_text(encoding="utf-8").splitlines():
             if line.strip():
                 r = json.loads(line)
                 if r["id"] in want and r.get("valid") is True and 0 < len(r["subquestions"]) == len(r["relations"]) <= max_hops:
-                    plans[r["id"]] = r["subquestions"]
+                    plans[r["id"]] = (r["subquestions"], r["relations"])
         ids = sorted(plans)
         rel_vecs = encoder.encode([relation_to_text(r) for r in kg.relations], kind="passage")  # [R, d], unit norm
         rel_vecs = torch.from_numpy(np.asarray(rel_vecs, dtype=np.float32))
+        if guide == "plan":
+            gid = torch.full((len(ids), max_hops), -1, dtype=torch.long)
+            for row, i in enumerate(ids):
+                for h, name in enumerate(plans[i][1]):
+                    gid[row, h] = kg.relation2id.get(name, -1)
+            guide_vecs = rel_vecs[gid.clamp(min=0)] * (gid >= 0)[..., None]
+            table = torch.cat([rel_vecs, torch.zeros(3, rel_vecs.shape[1])])
+            return cls(guide_vecs, table, {i: row for row, i in enumerate(ids)}, center)
+        if guide != "cosine":
+            raise ValueError(f"guide must be 'cosine' or 'plan', got {guide!r}")
         cache = Path(cache_path) if cache_path else None
         if cache and cache.exists():
             ck = torch.load(cache, map_location="cpu")
@@ -47,11 +59,11 @@ class PPReward:
             else:
                 cache = None  # stale (different plans): re-encode and overwrite
         if not (cache and cache.exists()):
-            texts = sorted({t for i in ids for t in plans[i]})
+            texts = sorted({t for i in ids for t in plans[i][0]})
             vec = dict(zip(texts, torch.from_numpy(np.asarray(encoder.encode(texts, kind="query"), dtype=np.float32))))
             sub = torch.zeros(len(ids), max_hops, rel_vecs.shape[1])
             for row, i in enumerate(ids):
-                for h, t in enumerate(plans[i]):
+                for h, t in enumerate(plans[i][0]):
                     sub[row, h] = vec[t]
             if cache_path:
                 Path(cache_path).parent.mkdir(parents=True, exist_ok=True)
