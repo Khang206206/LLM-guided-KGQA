@@ -1,3 +1,4 @@
 # Ablation: w/o LEGAT (plain policy over local neighbourhood)
 base: configs/agent/pprr.yaml
+method: rl+pp
 use_legat: false

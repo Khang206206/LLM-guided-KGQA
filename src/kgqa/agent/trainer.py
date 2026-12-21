@@ -10,8 +10,9 @@ from .rollout import beam_search, reinforce_loss, sample_rollouts
 
 
 def train_step(env, policy, optimizer, scaler, q_tokens, q_mask, topic_entities, answers: list[set[int]],
-               baseline: float, cfg: dict, device) -> tuple[dict, float]:
-    """One REINFORCE update on a batch of questions. Terminal 0/1 reward only (K5)."""
+               baseline: float, cfg: dict, device, soft_reward=None, pp=None, plan_rows=None,
+               lam: float = 0.0) -> tuple[dict, float]:
+    """One REINFORCE update on a batch of questions. Terminal reward: 1 on a gold answer, else f_KGE if `soft_reward` is given, else 0."""
     policy.train()
     n_roll, T = cfg["num_rollouts"], cfg["max_hops"]
     amp = torch.autocast("cuda", dtype=torch.float16) if cfg.get("fp16") and torch.device(device).type == "cuda" \
@@ -20,17 +21,32 @@ def train_step(env, policy, optimizer, scaler, q_tokens, q_mask, topic_entities,
         batch = sample_rollouts(env, policy, q_tokens, q_mask, topic_entities, n_roll, T, cfg["action_dropout"])
         finals = batch.final_entities.tolist()
         rewards = torch.zeros(len(finals), T, device=batch.log_probs.device)
-        rewards[:, -1] = torch.tensor([terminal_reward(e, answers[i // n_roll]) for i, e in enumerate(finals)])
-        loss, stats = reinforce_loss(batch, rewards, baseline, cfg["gamma"], cfg["entropy_beta"])
+        soft = soft_reward(topic_entities, batch.final_entities, n_roll).tolist() if soft_reward else [None] * len(finals)
+        rewards[:, -1] = torch.tensor([terminal_reward(e, answers[i // n_roll], soft[i]) for i, e in enumerate(finals)])
+        terminal = rewards[:, -1].mean().item()
+        hop = None
+        if pp is not None:  # hop rewards from the planner's sub-questions (rows repeat once per rollout)
+            hop = pp.hop_rewards(plan_rows.repeat_interleave(n_roll), batch.rel_paths, lam).to(rewards.device)
+            rewards = rewards + hop
+        loss, stats = reinforce_loss(batch, rewards, baseline, cfg["gamma"], cfg["entropy_beta"],
+                                     per_question=n_roll if cfg.get("baseline_mode") == "question" else 0)
     optimizer.zero_grad(set_to_none=True)
     scaler.scale(loss).backward()
     scaler.unscale_(optimizer)
     stats["grad_norm"] = float(torch.nn.utils.clip_grad_norm_(policy.parameters(), cfg["grad_clip"]))
     scaler.step(optimizer)
     scaler.update()
-    mean_r = rewards[:, -1].mean().item()
-    stats["reward"] = mean_r
-    return stats, (1 - cfg["baseline_decay"]) * baseline + cfg["baseline_decay"] * mean_r
+    stats["reward"] = terminal  # terminal 0/1 part only, so it stays comparable with rl-only
+    target = terminal
+    if hop is not None:
+        stats["hop_reward"] = hop.sum(1).mean().item()
+        # the scalar baseline is subtracted at every step, so with hop rewards it tracks the mean return over steps
+        ret, run = torch.zeros_like(rewards), torch.zeros(len(rewards), device=rewards.device)
+        for t in reversed(range(T)):
+            run = rewards[:, t] + cfg["gamma"] * run
+            ret[:, t] = run
+        target = ret.mean().item()
+    return stats, (1 - cfg["baseline_decay"]) * baseline + cfg["baseline_decay"] * target
 
 
 def evaluate_baselines(env, examples, seed: int = 42) -> dict:
@@ -84,7 +100,10 @@ from ..results import log_result  # noqa: E402
 from ..utils.paths import DATA_DIR, OUTPUT_DIR  # noqa: E402
 from ..utils.seed import set_seed  # noqa: E402
 from .env import KGEnv  # noqa: E402
+from .kge_link import SoftReward, init_embeddings_from_conve, load_conve  # noqa: E402
 from .policy import PolicyNet  # noqa: E402
+from .pp import PPReward  # noqa: E402
+from .reward import lambda_at  # noqa: E402
 
 
 def save_checkpoint(path, *, policy, optimizer, scaler, baseline, global_step, epoch, best_dev_hits1, kg, cfg) -> None:
@@ -137,6 +156,13 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     policy = PolicyNet(env.num_entities, env.num_relations, env.pad_ent, env.pad_rel, env.start_rel,
                        max_hops=cfg["max_hops"], q_dim=bank.tokens.shape[-1], history_dim=cfg["history_dim"],
                        hidden_dim=cfg["hidden_dim"]).to(device)
+    conve = None
+    if cfg.get("use_kge_init") or cfg.get("use_soft_reward"):
+        conve = load_conve(cfg["kge_ckpt"], kg, device)
+        print(f"ConvE loaded from {cfg['kge_ckpt']} (init={bool(cfg.get('use_kge_init'))}, soft_reward={bool(cfg.get('use_soft_reward'))})")
+    if cfg.get("use_kge_init"):
+        init_embeddings_from_conve(policy, conve, kg)
+    soft_reward = SoftReward(conve, device, cfg.get("soft_reward_scale", 1.0)) if cfg.get("use_soft_reward") else None
     optimizer = torch.optim.Adam(policy.parameters(), lr=cfg["lr"])
     scaler = torch.amp.GradScaler(enabled=bool(cfg.get("fp16")) and device == "cuda")
     out = output_dir / "agent" / dataset / cfg["method"] / f"seed{seed}"
@@ -144,6 +170,18 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     if resume and (out / "last.pt").exists():
         state = load_checkpoint(out / "last.pt", policy=policy, optimizer=optimizer, scaler=scaler, kg=kg, device=device)
         print(f"resumed from {out / 'last.pt'} at step {state['global_step']}, epoch {state['epoch']}")
+
+    if cfg.get("use_legat"):
+        raise NotImplementedError("LEGAT is not wired into the policy yet (K6/K8)")
+    pp = plan_rows = None
+    if cfg.get("use_planner_reward"):
+        pp = PPReward.build(cfg["subq_file"], train_ex, kg, encoder, cfg["max_hops"],
+                            cache_path=output_dir / "planner" / dataset / "subq_vecs.pt",
+                            center=bool(cfg.get("hop_reward_center")),
+                            guide=cfg.get("pp_guide", "cosine")).to(device)
+        plan_rows = pp.rows(train_ex)
+        print(f"PP reward: valid plan for {int((plan_rows >= 0).sum())}/{len(train_ex)} train questions "
+              f"(lambda_init={cfg['lambda_init']}, lambda_decay={cfg['lambda_decay']})")
 
     q_idx = torch.tensor(bank.index_examples(train_ex))
     topics = torch.tensor([kg.entity2id[e.topic_entity] for e in train_ex])
@@ -173,12 +211,17 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
             idx = order[b * cfg["batch_size"] : (b + 1) * cfg["batch_size"]]
             toks, mask = bank.gather(q_idx[idx].to(device))
             stats, state["baseline"] = train_step(env, policy, optimizer, scaler, toks, mask, topics[idx].to(device),
-                                                  [answers[i] for i in idx.tolist()], state["baseline"], cfg, device)
+                                                  [answers[i] for i in idx.tolist()], state["baseline"], cfg, device,
+                                                  soft_reward, pp,
+                                                  None if pp is None else plan_rows[idx].to(device),
+                                                  lambda_at(state["global_step"] * cfg["batch_size"],
+                                                            float(cfg.get("lambda_init", 1.0)), float(cfg.get("lambda_decay", 0.0))))  # YAML reads 3e-4 as a string
             state["global_step"] += 1
             stopped = bool(steps and state["global_step"] >= steps)
             if state["global_step"] % cfg["log_every"] == 0 or b == n_batches - 1 or stopped:
                 print(f"[epoch {epoch + 1}/{cfg['epochs']} | step {state['global_step']}] loss={stats['loss']:.4f} "
-                      f"pg={stats['pg_loss']:.4f} ent={stats['entropy']:.3f} reward={stats['reward']:.3f} "
+                      f"pg={stats['pg_loss']:.4f} "
+                      f"{'hop=%.3f ' % stats['hop_reward'] if 'hop_reward' in stats else ''}ent={stats['entropy']:.3f} reward={stats['reward']:.3f} "
                       f"baseline={state['baseline']:.3f} ({time.perf_counter() - started:.0f}s)")
             if stopped:
                 break
@@ -195,7 +238,11 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "predictions_dev.jsonl", "w", encoding="utf-8") as f:
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in records)
-    log_result(cfg["method"], dataset, "dev", metrics, notes=f"seed={seed};steps={state['global_step']}",
+    log_result(cfg["method"], dataset, "dev", metrics, notes=f"seed={seed} kge={int(bool(cfg.get('use_kge_init') and cfg.get('use_soft_reward')))} train={dataset} "
+                     f"steps={state['global_step']} kge_init={int(bool(cfg.get('use_kge_init')))} "
+                     f"soft={int(bool(cfg.get('use_soft_reward')))} soft_scale={cfg.get('soft_reward_scale', 1.0)}"
+                     + (f" lambda_decay={cfg['lambda_decay']} center={int(bool(cfg.get('hop_reward_center')))} guide={cfg.get('pp_guide', 'cosine')}" if pp is not None else "")
+                     + f" baseline={cfg.get('baseline_mode', 'scalar')}",
                path=output_dir / "results.csv")
     print(f"final dev (best.pt): {_fmt(metrics)}")
     return {"metrics": metrics, "global_step": state["global_step"], "baselines": base}
