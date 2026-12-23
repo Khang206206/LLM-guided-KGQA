@@ -1,48 +1,52 @@
-% Compile with: pdflatex fig1_problem.tex (standalone PDF for ACL Short Paper Figure 1)
-\documentclass[tikz,border=6pt]{standalone}
+% Compile with: pdflatex fig1_problem.tex (standalone PDF sized 1:1 for ACL single column ~7.6 cm)
+\documentclass[tikz,border=4pt]{standalone}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usetikzlibrary{arrows.meta,positioning}
 
 \begin{document}
 \begin{tikzpicture}[
     font=\sffamily\small,
     >=Stealth,
-    qbox/.style={draw=blue!60!black, fill=blue!6, rounded corners=4pt, align=center, inner sep=6pt},
-    topic/.style={draw=orange!80!black, fill=orange!15, rounded corners=4pt, thick, align=center, minimum height=0.8cm, inner xsep=8pt},
-    ent/.style={draw=teal!70!black, fill=teal!8, rounded corners=4pt, align=center, minimum height=0.8cm, inner xsep=8pt},
-    ans/.style={draw=green!60!black, fill=green!14, rounded corners=4pt, thick, align=center, minimum height=0.8cm, inner xsep=8pt},
-    dead/.style={draw=gray!60, fill=gray!10, rounded corners=4pt, align=center, text=gray!80!black, minimum height=0.7cm, inner xsep=6pt},
+    qbox/.style={draw=blue!60!black, fill=blue!6, rounded corners=4pt, align=left, text width=7.2cm, inner sep=5pt, font=\sffamily\footnotesize},
+    main/.style={rounded corners=4pt, align=center, minimum width=3.4cm, minimum height=0.88cm, inner xsep=5pt},
+    topic/.style={main, draw=orange!80!black, fill=orange!15, thick},
+    ent/.style={main, draw=teal!70!black, fill=teal!8},
+    ans/.style={main, draw=green!60!black, fill=green!14, thick},
+    dead/.style={draw=gray!60, fill=gray!10, rounded corners=4pt, align=center, text=gray!80!black, minimum width=2.1cm, minimum height=0.62cm, inner xsep=5pt, font=\sffamily\footnotesize},
     goldedge/.style={->, very thick, teal!70!black},
     deadedge/.style={->, dashed, gray!70},
-    elabel/.style={font=\ttfamily\scriptsize, fill=white, inner sep=1.5pt}
+    elabel/.style={font=\ttfamily\scriptsize, text=teal!60!black, fill=white, inner sep=1.5pt},
+    dlabel/.style={font=\ttfamily\scriptsize, text=gray!80!black, inner sep=1.5pt}
 ]
 
-% Question banner
-\node[qbox] (q) at (0, 2.2) {
-    \textbf{Question (3-hop, MetaQA):} ``Who is listed as director of the movies starred by \textit{December Boys} actors?''\\
-    \scriptsize Topic entity $e_0$: \texttt{December Boys} \quad|\quad Sub-questions: $sq_1$ (actors) $\rightarrow$ $sq_2$ (movies) $\rightarrow$ $sq_3$ (director)
+% Main 3-hop reasoning spine (vertical, 1:1 scale for single ACL column)
+\node[topic] (e0) {\textbf{December Boys}\\ \scriptsize ($e_0$, Topic)};
+\node[ent, below=0.95cm of e0] (e1) {Daniel Radcliffe\\ \scriptsize ($e_1$)};
+\node[ent, below=0.95cm of e1] (e2) {The Woman in Black\\ \scriptsize ($e_2$)};
+\node[ans, below=0.95cm of e2] (e3) {\textbf{James Watkins}\\ \scriptsize ($e_3$, Answer)};
+
+% Distractor / pruned branches aligned cleanly in the right column
+\node[dead, right=2.1cm of e0, yshift= 0.36cm] (d1) {Rod Hardy};
+\node[dead, right=2.1cm of e0, yshift=-0.52cm] (d2) {2007};
+\node[dead, right=2.1cm of e2]                 (d3) {Jane Goldman};
+
+% Question banner spanning flush across both columns (~7.6 cm total width)
+\node[qbox, anchor=south west] (q) at ([yshift=0.45cm]e0.north west) {
+    \textbf{Question (3-hop, MetaQA):} ``Who is listed as director of the movies starred by \textit{December Boys} actors?''\\[2pt]
+    \scriptsize Train sub-questions: $sq_1$ (actors) $\rightarrow$ $sq_2$ (movies) $\rightarrow$ $sq_3$ (director)
 };
 
-% Gold 3-hop path
-\node[topic] (e0) at (-5.2, 0) {\textbf{December Boys}\\ \scriptsize ($e_0$)};
-\node[ent]   (e1) at (-1.5, 0) {Daniel Radcliffe\\ \scriptsize ($e_1$)};
-\node[ent]   (e2) at ( 2.3, 0) {The Woman in Black\\ \scriptsize ($e_2$)};
-\node[ans]   (e3) at ( 6.0, 0) {\textbf{James Watkins}\\ \scriptsize ($e_3$, Answer)};
+% Gold path edges (labels centered cleanly on the vertical shafts)
+\draw[goldedge] (e0) -- node[elabel, midway] {starred\_actors} (e1);
+\draw[goldedge] (e1) -- node[elabel, midway] {starred\_actors\_inv} (e2);
+\draw[goldedge] (e2) -- node[elabel, midway] {directed\_by} (e3);
 
-% Distractor / pruned branches
-\node[dead] (d1) at (-5.2, -1.6) {Rod Hardy};
-\node[dead] (d2) at (-1.5, -1.6) {2007};
-\node[dead] (d3) at ( 2.3, -1.6) {Jane Goldman};
-
-\draw[goldedge] (e0) -- node[elabel, above=2pt] {starred\_actors} (e1);
-\draw[goldedge] (e1) -- node[elabel, above=2pt] {starred\_actors\_inv} (e2);
-\draw[goldedge] (e2) -- node[elabel, above=2pt] {directed\_by} (e3);
-
-\draw[deadedge] (e0) -- node[elabel, left=2pt] {directed\_by} (d1);
-\draw[deadedge] (e0) -- node[elabel, below right=1pt] {release\_year} (d2);
-\draw[deadedge] (e2) -- node[elabel, left=2pt] {written\_by} (d3);
+% Pruned distractor edges
+\draw[deadedge] ([yshift= 0.22cm]e0.east) -- node[dlabel, above=1pt] {directed\_by} (d1.west);
+\draw[deadedge] ([yshift=-0.22cm]e0.east) -- node[dlabel, below=1pt] {release\_year} (d2.west);
+\draw[deadedge] (e2.east)                 -- node[dlabel, above=1pt] {written\_by} (d3.west);
 
 \end{tikzpicture}
 \end{document}

@@ -1,58 +1,47 @@
-% Draft for Overleaf (ACL two-column short paper format, target <= 1.5 pages)
+% Draft for Overleaf (target <= 1.5 pages including Figure 1)
 % Sections owned by Tung (Plan Week 2 - T6):
 %   1. Introduction
-%   2. Problem Description (embeds docs/fig1_problem.tex as Figure 1)
+%   2. Problem Description (keeps Figure 1 from docs/fig1_problem.tex)
 %   3. Related Work
 % Companion BibTeX entries: docs/references_tung.bib
 
 \section{Introduction}
 \label{sec:intro}
 
-Knowledge Graph Question Answering (KGQA) answers natural language questions by grounding them in structured facts stored in a knowledge graph (KG). While single-hop factual queries can often be answered directly by matching a surface pattern to one relation, \emph{multi-hop} KGQA requires traversing a sequence of interconnected entities and relations across multiple steps. Because intermediate entities are rarely named in the question, models must infer an implicit reasoning trajectory while navigating large, noisy entity neighborhoods where high-degree hubs create thousands of candidate branches.
+Multi-hop Question Answering over Knowledge Graphs (KGQA) connects a question to answers several edges away from a topic entity. Single-hop queries are straightforward. Across two or three hops, though, intermediate entities never appear in the question, and busy nodes branch into thousands of dead ends.
 
-Reinforcement learning (RL) path-finding agents \cite{das2018minerva,lin2018multihopkg,qiu2020srn} offer an attractive paradigm for multi-hop KGQA: the agent walks step by step from a topic entity to candidate answers, producing an explicit, human-verifiable reasoning path with low inference latency. However, pure RL agents trained from answer-only supervision suffer from two well-known bottlenecks: \emph{sparse delayed rewards}---where the agent receives feedback only at the final step and wastes rollouts exploring dead-end paths---and \emph{myopic local decisions}---where greedy relation selection lacks structural awareness of whether an intermediate node supports the remaining hops. Conversely, prompting Large Language Models (LLMs) directly without KG grounding hallucinates niche factual entities and incurs high inference latency, whereas calling an LLM inside every online reasoning step is prohibitive under modest hardware budgets.
+Reinforcement learning (RL) agents handle this by walking one edge at a time \cite{das2018minerva,lin2018multihopkg,qiu2020srn}. Test-time search is fast, and every prediction comes with a readable path. Training is harder. Answer-only feedback arrives at the final step, so the agent wastes rollouts on wrong branches and has little clue whether a neighbor supports the remaining hops. Direct prompting with a Large Language Model (LLM) skips traversal, yet it guesses wrong on niche facts and runs slowly; calling an LLM at every step is too heavy for small GPUs.
 
-To reconcile reasoning accuracy, interpretability, and deployment efficiency, \citet{li2026pprr} recently proposed \emph{Progressive Planning and Reinforced Reasoning} (PPRR), which uses an LLM strictly \emph{offline during training} to decompose each question into hop-aligned sub-questions, providing dense per-hop rewards and lookahead supervision for a lightweight Lookahead-Enhanced Graph Attention (LEGAT) policy. Because the original PPRR codebase is unreleased and relies on proprietary GPT-4 planning with $2\times$A40 GPUs, its practical behavior under open-weight models, single-GPU consumer hardware, and cross-lingual transfer remains unverified.
-
-In this work, we build an open, reproducible implementation of LLM-guided multi-hop KGQA designed to train and evaluate within a single NVIDIA T4 (16\,GB) budget. We replace GPT-4 with a quantized open-weight planner (\texttt{Qwen2.5-7B-Instruct-AWQ}) constrained by KG-valid hop candidates, substitute BERT with a frozen multilingual encoder (\texttt{multilingual-e5-small}) to enable zero-shot English-to-Vietnamese transfer without retraining, and systematically ablate each component across PathQuestion (PQ, PQL) and MetaQA. Our main contributions are:
+PPRR \cite{li2026pprr} keeps the LLM offline during training to split questions into sub-questions, supplying per-hop rewards and targets for a lookahead attention module (LEGAT). Since its code is unreleased and its setup uses GPT-4 on two A40 GPUs, we examine how it behaves on a single 16\,GB T4 with open models. We use a KG-checked \texttt{Qwen2.5-7B-Instruct-AWQ} planner and a frozen \texttt{multilingual-e5-small} encoder for zero-shot Vietnamese transfer. Our contributions are:
 \begin{itemize}
-    \item \textbf{T4-feasible LLM-guided RL pipeline:} An independent implementation of offline KG-aligned sub-question planning (\texttt{Qwen2.5-7B-AWQ}), progressive per-hop reward shaping, and LEGAT lookahead attention that trains end-to-end on T4 GPUs with millisecond-level agent inference.
-    \item \textbf{Controlled multi-dataset evaluation and ablations:} Systematic comparison of LLM-only, RL-only, progressive planning (\texttt{rl+pp}), and LEGAT variants on PQ-Mix, PQL-Mix, and MetaQA (1/2/3-hop), including empirical analysis of ConvE initialization and per-question REINFORCE baselines.
-    \item \textbf{Cross-lingual EN$\rightarrow$VI analysis:} A curated 1{,}500-question Vietnamese MetaQA test benchmark (with 300 manually audited examples) comparing zero-shot multilingual agent transfer against LLM-only and LLM planner degradation across languages.
+    \item An open T4 pipeline for PPRR with offline \texttt{Qwen2.5-7B-AWQ} planning, hop rewards, and LEGAT lookahead, running agent inference in milliseconds.
+    \item Ablations on PathQuestion (PQ, PQL) and MetaQA (1/2/3-hop) covering LLM-only, RL-only, progressive planning, LEGAT, ConvE, and per-question baselines.
+    \item A 1{,}500-question Vietnamese MetaQA test set (300 manually audited) comparing zero-shot agent transfer with LLM-only and planner performance.
 \end{itemize}
 
 \section{Problem Description}
 \label{sec:problem}
 
-\paragraph{Formal Definition.}
-Let a knowledge graph be defined as a directed, edge-labeled multigraph $\mathcal{G} = (\mathcal{E}, \mathcal{R}, \mathcal{T})$, where $\mathcal{E}$ is the set of entities, $\mathcal{R}$ is the set of relation types, and $\mathcal{T} \subseteq \mathcal{E} \times \mathcal{R} \times \mathcal{E}$ is the set of factual triples $(h, r, t)$. Following standard KGQA path-reasoning practice \cite{lin2018multihopkg}, we augment $\mathcal{G}$ with inverse triples $(t, r^{-1}, h)$ for every $(h, r, t) \in \mathcal{T}$ so that bidirectional traversal is supported, and include a self-loop \texttt{NO\_OP} edge at every entity so an agent with a fixed horizon $T$ can stop early on shorter questions.
+A knowledge graph is a directed multigraph $\mathcal{G} = (\mathcal{E}, \mathcal{R}, \mathcal{T})$ of entities $\mathcal{E}$, relations $\mathcal{R}$, and triples $(h, r, t)$. Following \citet{lin2018multihopkg}, we add inverse edges $(t, r^{-1}, h)$ and a \texttt{NO\_OP} self-loop at each node so a $T$-step policy can stop early. Given a question $q$ and pre-linked topic entity $e_0 \in \mathcal{E}$, the goal is to recover the answer set $\mathcal{A}_q \subseteq \mathcal{E}$ within $H \le T$ hops. Training provides only $(q, e_0, \mathcal{A}_q)$. At test time, the agent uses $(q, e_0)$ and $\mathcal{G}$ without the planner or $H$. It returns a ranked list for Hits@1, an answer set reached by its top relation path for F1, and the path $(e_0, r_1, \dots, e_T)$ across closed-world benchmarks up to $T = 3$ hops (PQ, PQL, MetaQA).
 
-Given a natural language question $q$ and its linked topic entity $e_0 \in \mathcal{E}$, the task of multi-hop KGQA is to identify the gold answer set $\mathcal{A}_q \subseteq \mathcal{E}$ located $H \le T$ hops away from $e_0$ in $\mathcal{G}$. Under weak supervision, only the question-answer pairs $(q, e_0, \mathcal{A}_q)$ are guaranteed during training; gold intermediate entities are unobserved.
-
-\paragraph{Input, Output, and Scope.}
-At inference time, the system receives $(q, e_0)$ and access to $\mathcal{G}$---without using the LLM planner or the true hop count $H$---and outputs: (i) a ranked list of candidate entities for \textbf{Hits@1} evaluation, (ii) a predicted answer set obtained by executing the highest-scoring relation path on $\mathcal{G}$ for \textbf{F1} evaluation, and (iii) the explicit reasoning path $(e_0, r_1, e_1, \dots, r_T, e_T)$. Our scope covers multi-hop questions up to $T = 3$ hops over closed-world KGs (PathQuestion, PathQuestion-Large, and MetaQA), assuming $e_0$ is pre-linked as provided by the benchmarks.
-
-\paragraph{Illustrative Example.}
-Figure~\ref{fig:problem} illustrates a 3-hop MetaQA query: \emph{``Who is listed as director of the movies starred by December Boys actors?''} Starting from $e_0 = \texttt{December Boys}$, the model must follow \texttt{starred\_actors} $\rightarrow$ \texttt{starred\_actors\_inv} $\rightarrow$ \texttt{directed\_by} to reach the answer \texttt{James Watkins}, while pruning locally valid but irrelevant branches such as \texttt{directed\_by} (\texttt{Rod Hardy}), \texttt{release\_year} (\texttt{2007}), or \texttt{written\_by} (\texttt{Jane Goldman}). During training, the offline LLM planner breaks $q$ into three hop-aligned sub-questions ($sq_1, sq_2, sq_3$) that guide the agent toward the correct relation sequence at each step.
+Figure~\ref{fig:problem} shows a 3-hop MetaQA query. From \texttt{December Boys}, the agent must follow \texttt{starred\_actors}, \texttt{starred\_actors\_inv}, and \texttt{directed\_by} to \texttt{James Watkins}, ignoring branches like \texttt{Rod Hardy}, \texttt{2007}, or \texttt{Jane Goldman}. During training only, the offline planner supplies aligned sub-questions ($sq_1, sq_2, sq_3$).
 
 \begin{figure}[t]
     \centering
-    % Compile docs/fig1_problem.tex to fig1_problem.pdf (or \input TikZ directly)
+    % Compile docs/fig1_problem.tex to fig1_problem.pdf (sized 1:1 for single ACL column)
     \includegraphics[width=\columnwidth]{fig1_problem.pdf}
-    \caption{Multi-hop KGQA problem illustration (3-hop MetaQA example). Starting from topic entity $e_0$, the RL agent traverses outgoing relations to reach answer $e_3$ while pruning distractor branches (dashed). Sub-questions $(sq_1, sq_2, sq_3)$ are generated offline during training only.}
+    \caption{Multi-hop KGQA illustration (3-hop MetaQA). From $e_0$, the RL agent follows solid edges to $e_3$ while pruning dashed distractors; $(sq_1, sq_2, sq_3)$ are used offline during training only.}
     \label{fig:problem}
 \end{figure}
 
 \section{Related Work}
 \label{sec:related}
 
-Existing approaches to multi-hop KGQA fall into three primary families: embedding and graph neural methods, pure reinforcement learning path-finders, and LLM-guided RL frameworks.
+\paragraph{Embedding and graph neural methods.}
+Early systems score entities in vector space or pass scores over edges. KV-MemNN \cite{miller2016kvmemnn} reads triples from key-value memory, and IRN \cite{zhou2018irn} predicts relations hop by hop on PathQuestion. EmbedKGQA \cite{saxena2020embedkgqa} scores answers directly with ComplEx embeddings without returning a path. TransferNet \cite{shi2021transfernet} restores interpretability by propagating scores over question-activated relations across the graph.
 
-\paragraph{Embedding and Graph Neural Methods.}
-Early neural KGQA systems project questions and KG elements into a shared vector space or propagate entity scores over the graph. Key-Value Memory Networks \cite{miller2016kvmemnn} store KG triples as key-value slots for multi-turn reading, while IRN \cite{zhou2018irn} predicts relations hop by hop and introduces the PathQuestion benchmark. EmbedKGQA \cite{saxena2020embedkgqa} scores candidate answers directly in a pretrained ComplEx embedding space without explicit traversal, achieving strong accuracy on MetaQA at the cost of path interpretability. TransferNet \cite{shi2021transfernet} restores transparency via differentiable score propagation over question-activated relations. Unlike path-sampling agents, embedding-based models either sacrifice explicit reasoning traces or require dense graph-wide propagation per query.
+\paragraph{Reinforcement learning over KGs.}
+RL path-finders cast reasoning as a Markov Decision Process on $\mathcal{G}$. MINERVA \cite{das2018minerva} trained LSTM policies with REINFORCE, while MultiHopKG \cite{lin2018multihopkg} added ConvE soft rewards and action dropout. For weakly supervised KGQA, SRN \cite{qiu2020srn} used potential-based shaping on PQ, PQL, and MetaQA, and ARN \cite{cui2023arn} added a KGE anticipation vector to the state. None receive step-level signals from decomposed sub-questions.
 
-\paragraph{Reinforcement Learning over Knowledge Graphs.}
-RL formulations cast multi-hop reasoning as a Markov Decision Process over $\mathcal{G}$, yielding concise and interpretable reasoning chains. MINERVA \cite{das2018minerva} pioneered LSTM-based path-finding with REINFORCE for KG completion, and MultiHopKG \cite{lin2018multihopkg} mitigated reward sparsity via ConvE soft terminal rewards and action dropout. Extending RL to weakly supervised KGQA, SRN \cite{qiu2020srn} introduced potential-based reward shaping over PQ, PQL, and MetaQA, while ARN \cite{cui2023arn} augmented the policy state with a KGE-derived anticipation embedding to provide global goal awareness. Nevertheless, these methods rely solely on final-answer signals or static KGE priors and lack semantic hop-by-hop guidance derived from natural language decomposition.
-
-\paragraph{LLM-Guided Reinforcement Learning.}
-Recent work couples LLM semantic understanding with RL graph traversal. CRF \cite{zhang2025crf} invokes an LLM to score candidate actions and construct intermediate rewards, demonstrating strong gains on PQ and MetaQA but incurring substantial runtime overhead when LLM calls occur within online rollouts. PPRR \cite{li2026pprr} eliminates inference-time LLM cost by decomposing training questions offline with GPT-4, deriving per-hop semantic rewards alongside a LEGAT lookahead module that evaluates each outgoing edge by the relevance of its downstream neighborhood. Our study directly follows the PPRR paradigm while adapting it to open-weight local planning (\texttt{Qwen2.5-7B-AWQ}), tighter KG-candidate alignment, multilingual token representations (\texttt{multilingual-e5-small}), and resource-constrained T4 deployment.
+\paragraph{LLM-guided RL.}
+Recent work pairs LLMs with RL traversal. CRF \cite{zhang2025crf} queries an LLM during search to score actions and intermediate rewards, which is costly inside rollouts. PPRR \cite{li2026pprr} moves GPT-4 offline to produce hop rewards and LEGAT lookahead targets. We follow PPRR's design using a local KG-checked \texttt{Qwen2.5-7B-AWQ} planner, \texttt{multilingual-e5-small}, and single-T4 training.
