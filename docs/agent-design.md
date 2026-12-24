@@ -1,19 +1,19 @@
-# Thiết kế K5: agent RL-only đi trên KG
+# Thiết kế agent RL-only đi trên KG
 
 ## 1. Mục tiêu
 
-Agent nhận câu hỏi và thực thể chủ đề, đi tối đa 3 bước trên KG, học bằng REINFORCE với thưởng 0/1. Đây là baseline `rl-only` của báo cáo và là khung để tuần 2 gắn ConvE, thưởng theo câu hỏi con, rồi LEGAT. Agent là đường găng của project.
+Agent nhận câu hỏi và thực thể chủ đề, đi tối đa 3 bước trên KG, học bằng REINFORCE với thưởng 0/1. Đây là baseline `rl-only` của báo cáo và là khung để gắn thêm ConvE, thưởng theo câu hỏi con và LEGAT.
 
-**Xong K5 khi:** `python scripts/train_agent.py --dataset pq-mix --steps N` train được, lưu và chạy tiếp được từ checkpoint, đánh giá trên dev, ghi một dòng `rl-only` (seed 0) vào `results.csv`, và Hits@1 cao hơn rõ rệt so với hai mốc tầm thường ở mục 7.
+**Hoàn thành khi:** `python scripts/train_agent.py --dataset pq-mix --steps N` train được, lưu và chạy tiếp được từ checkpoint, đánh giá trên dev, ghi một dòng `rl-only` (seed 0) vào `results.csv`, và Hits@1 cao hơn rõ rệt so với hai mốc tầm thường ở mục 7.
 
-**Không làm trong K5:** nạp ConvE, thưởng mềm, thưởng theo hop, LEGAT, tune siêu tham số, 3 seed.
+**Ngoài phạm vi:** nạp ConvE, thưởng mềm, thưởng theo hop, LEGAT, tune siêu tham số, 3 seed.
 
 **Không chấp nhận:** dùng số hop của câu hỏi, gold path hoặc đáp án để chọn hành động lúc đánh giá; chọn checkpoint theo test.
 
 ## 2. Ràng buộc
 
 - Train trên Kaggle T4 (fp16). Máy local chỉ có torch bản CPU: dùng cho test và chạy thử ngắn.
-- Dùng lại `KnowledgeGraph` (nguồn id duy nhất, quy ước chung với ConvE của Tùng), `load_qa`, `metrics.evaluate`, `results.log_result`, `load_config`.
+- Dùng lại `KnowledgeGraph` (nguồn id duy nhất, dùng chung với ConvE), `load_qa`, `metrics.evaluate`, `results.log_result`, `load_config`.
 - Lệnh trên chạy với `--dataset` bất kỳ: `pq-mix`, `pql-mix`, `metaqa-30k`.
 
 ## 3. Các cách đã cân nhắc (mã hóa câu hỏi, Eq. 4–6)
@@ -24,8 +24,6 @@ Agent nhận câu hỏi và thực thể chủ đề, đi tối đa 3 bước tr
 | B               | GloVe 300d + Transformer 2 lớp 4 head, train từ đầu (như bài báo)                                | Sát bài báo; GloVe không có tiếng Việt                                         |
 | C               | Một vector e5 cho cả câu, không attention                                                        | Đơn giản; bỏ một thành phần của bài báo                                        |
 
-Khang chọn A ngày 09/12.
-
 ## 4. Thành phần
 
 | File | Làm gì | Giao diện chính |
@@ -34,7 +32,7 @@ Khang chọn A ngày 09/12.
 | `src/kgqa/agent/env.py` | bảng hành động dạng tensor, BFS reachability, duyệt KG đầy đủ cho F1 | `actions(entities)` → `(rel, ent, mask)` cỡ `B×K` (`K ≤ max_actions`) |
 | `src/kgqa/agent/policy.py` | LSTM lịch sử, attention theo relation, chấm điểm hành động, hàm nạp KGE | trạng thái + ứng viên → `log_probs [B, K]` |
 | `src/kgqa/agent/rollout.py` | lấy mẫu đường đi (train), REINFORCE loss, beam search (đánh giá) | hàm thuần, không phụ thuộc file, không đọc config |
-| `src/kgqa/agent/reward.py` | giữ nguyên; K5 chỉ dùng `terminal_reward` dạng 0/1 | `terminal_reward(pred, answers)` → `0.0 \| 1.0` |
+| `src/kgqa/agent/reward.py` | giữ nguyên; RL-only chỉ dùng `terminal_reward` dạng 0/1 | `terminal_reward(pred, answers)` → `0.0 \| 1.0` |
 | `scripts/train_agent.py` | vòng train, mốc kiểm chứng, đánh giá dev, checkpoint, ghi `results.csv` | `--config --dataset --steps --seed --resume` |
 | `configs/agent/rl_only.yaml` | kế thừa `pprr.yaml`, tắt `use_planner_reward`, `use_legat` | YAML config cho `load_config` |
 
@@ -49,10 +47,10 @@ Khang chọn A ngày 09/12.
     - `QuestionBank.build(examples, encoder, batch_size=256, max_length=64) -> QuestionBank`: deduplicate toàn bộ `train + dev` theo `question_template(ex)`, mã hóa một lần và giữ trong RAM/VRAM.
     - `index_examples(examples) -> list[int]`: ánh xạ từng `QAExample` sang `q_idx: int`.
     - `to(device) -> QuestionBank` và `gather(q_indices: LongTensor[B_q]) -> tuple[Tensor, BoolTensor]`.
-  - Với MetaQA-30k (`U ≈ 521`), toàn bộ bảng chiếm ~25 MB (PQ-Mix, 5.139 template: ~250 MB) → tra O(1), không chạy lại E5 trong lúc train và không cần cache đĩa ở K5.
+  - Với MetaQA-30k (`U ≈ 521`), toàn bộ bảng chiếm ~25 MB (PQ-Mix, 5.139 template: ~250 MB) → tra O(1), không chạy lại E5 trong lúc train và không cần cache đĩa.
 
 ### 4.2. Môi trường (`env.py`)
-- **Quy ước ID đặc biệt (giữ nguyên ID của `KnowledgeGraph` để khớp ConvE tuần 2):**
+- **Quy ước ID đặc biệt (giữ nguyên ID của `KnowledgeGraph` để khớp ConvE):**
   - Entity thật: `0 .. E-1`; Relation thật (đã gồm `_inv`): `0 .. R-1`.
   - ID đặc biệt đặt ở **cuối bảng** (thuộc tính của `KGEnv`):
     - `no_op_rel = R` (đứng yên để câu ít hop dừng sớm)
@@ -74,7 +72,7 @@ Khang chọn A ngày 09/12.
 - **Kiến trúc & kích thước (khớp `pprr.yaml` và `conve.yaml`):**
   - `PolicyNet(num_entities, num_relations, pad_ent, pad_rel, start_rel, max_hops=3, q_dim=384, entity_dim=200, relation_dim=200, history_dim=200, hidden_dim=256, legat_dim=200)`.
   - `entity_emb`: `nn.Embedding(E + 1, 200, padding_idx=pad_ent)`.
-  - `relation_emb`: `nn.Embedding(R + 3, 200, padding_idx=pad_rel)`. Khởi tạo ngẫu nhiên, học được trong K5.
+  - `relation_emb`: `nn.Embedding(R + 3, 200, padding_idx=pad_rel)`. Khởi tạo ngẫu nhiên, học được.
   - **Phép chiếu câu hỏi theo bước (Eq. 4):** `q_projs = nn.ModuleList([nn.Linear(384, 200) for _ in range(max_hops)])`, qua `project_questions(step, q_tokens) -> Tensor[B_q, L, 200]` tính `q^(t) = tanh(q_projs[step](q_tokens))` ở mức **câu hỏi gốc** (không nhân 20 rollout).
   - **Lịch sử `h_t`:** `history_lstm = nn.LSTMCell(200, 200)` (đúng mục 3.2 bài báo):
     - `init_history(batch_size, device) -> tuple[Tensor, Tensor]`: nạp `start_rel` qua `history_lstm` từ trạng thái `(zeros, zeros)` để trả `(h_0, c_0)` sẵn sàng cho bước `t = 0`.
@@ -85,12 +83,12 @@ Khang chọn A ngày 09/12.
   - **Điểm hành động (`step`, Eq. 11):**
     - `step(step, h_t, q_proj, q_mask, q_batch_idx, rel_ids, ent_ids, action_mask, g_t=None, action_dropout=0.0) -> tuple[Tensor, BoolTensor]` trả `(log_probs [B, K], eff_mask [B, K])`.
     - Tách tuyến tính `W_d([h_t; q_t; g_t]) = W_dh(h_t) + W_dq(q_t) + W_dg(g_t) + b_d` (`600 → 256`): tính `W_dq(u_q_t)` ngay trên `[M, 256]` rồi gather về `[B, K, 256]` bằng `inverse`, cộng broadcast với `(W_dh(h_t) + W_dg(g_t))[:, None, :]`.
-    - Trong K5, `g_t = None` sẽ dùng tensor toàn `0` cỡ `[B, 200]` (chỗ sẵn của LEGAT tuần 2).
+    - Khi không có LEGAT, `g_t = None` sẽ dùng tensor toàn `0` cỡ `[B, 200]`.
     - Qua `ReLU` → `W_c: Linear(256, 400)` → nhân vô hướng với vector hành động `[rel_emb; ent_emb]` (`[B, K, 400]`) → `logits [B, K]`.
 - **An toàn số học cho `fp16` & `action_dropout`:**
   - `action_dropout = 0.1` chỉ áp dụng khi `self.training` và chỉ trên các cột `k >= 1`; **không bao giờ drop cột `0` (`NO_OP`)** để đảm bảo luôn có ít nhất 1 hành động hợp lệ.
   - Ép `logits = logits.float()` trước khi `masked_fill(~eff_mask, -1e9)` và `F.log_softmax(logits, dim=-1)`.
-- **Ghi chú tuần 2:** K5 không nạp ConvE. `entity_emb` và `relation_emb` dùng đúng id của `KnowledgeGraph` nên tuần 2 chỉ cần gán trọng số theo tên; hàm nạp sẽ viết ở tuần 2.
+- **Nạp ConvE:** RL-only không nạp ConvE. `entity_emb` và `relation_emb` dùng đúng id của `KnowledgeGraph` nên khi cần chỉ việc gán trọng số theo tên.
 
 ### 4.4. Rollout & Beam search (`rollout.py`)
 Module thuần hàm, không đọc file hay config:
@@ -102,8 +100,8 @@ Module thuần hàm, không đọc file hay config:
   - Ở mỗi bước `t`, gọi `policy.step(...)` lấy `(log_probs, eff_mask)`, lấy mẫu hành động theo `log_probs`, tính entropy an toàn tránh `0 * (-inf)`:
     `entropy = -(probs * log_probs.masked_fill(~eff_mask, 0.0)).sum(dim=-1)`.
 - **`reinforce_loss(batch, step_rewards, baseline, gamma=0.95, entropy_beta=0.02) -> tuple[Tensor, dict[str, float]]`:**
-  - Nhận ma trận `step_rewards [B, T]` (trong K5 chỉ cột `T - 1` chứa `terminal_reward ∈ {0, 1}`, các cột trước bằng `0`; tuần 2 chỉ cần điền thêm thưởng theo hop vào cột `0..T-2`).
-  - Tính discounted return `G_t = sum_{k=t}^{T-1} gamma^(k-t) * r_k`; với K5 tương đương `G_t = gamma^(T - 1 - t) * R_T`; advantage `A_t = G_t - baseline`.
+  - Nhận ma trận `step_rewards [B, T]` (với RL-only chỉ cột `T - 1` chứa `terminal_reward ∈ {0, 1}`, các cột trước bằng `0`; thưởng theo hop được điền thêm vào cột `0..T-2`).
+  - Tính discounted return `G_t = sum_{k=t}^{T-1} gamma^(k-t) * r_k`; với RL-only tương đương `G_t = gamma^(T - 1 - t) * R_T`; advantage `A_t = G_t - baseline`.
   - `pg_loss = -(advantage.detach() * log_probs).sum(dim=1).mean()`, `entropy = entropies.sum(dim=1).mean()`, `total_loss = pg_loss - entropy_beta * entropy`. Trả `(total_loss, {"loss", "pg_loss", "entropy"})`.
 - **`beam_search(env, policy, q_tokens, q_mask, topic_entities, beam_size=32, max_hops=3) -> list[BeamResult]`:**
   - Bước `t = 0`: mở rộng từ `topic_entities [B_q]`, lấy top `min(beam_size, K_0)`, pad các beam thiếu với `score = -inf`.
@@ -144,7 +142,7 @@ Module thuần hàm, không đọc file hay config:
   - Cuối mỗi `eval_every = 1` epoch (hoặc ngay sau khi dừng `--steps N`): in `dev Hits@1`, `dev F1`, breakdown theo hop (`by_hop` nếu có), `best_dev_hits1`, và thông báo khi cập nhật `best.pt`.
 - **CLI & luồng chạy:**
   - `python scripts/train_agent.py --config configs/agent/rl_only.yaml --dataset <name> [--steps N] [--seed K] [--resume]`
-  - `--seed` ghi đè `seed` trong config (báo cáo K5 chạy `--seed 0`).
+  - `--seed` ghi đè `seed` trong config (ví dụ `--seed 0`).
   - `--steps N` dùng để chạy thử (dừng sau đúng `N` optimizer step, lưu checkpoint rồi đánh giá dev); không có thì chạy đủ `epochs`.
 - **Checkpoint & đầu ra** lưu tại `${KGQA_OUTPUT_DIR}/agent/<dataset>/<method>/seed<k>/`:
   - `last.pt` (cập nhật mỗi epoch hoặc khi dừng `--steps`) và `best.pt` (chỉ cập nhật khi **dev Hits@1** tăng — tuyệt đối không dùng `test`).
@@ -176,7 +174,7 @@ Trước khi vào vòng train, script tính và in kèm trên cùng tập dev:
 2. **Đi ngẫu nhiên (`random_walk`):** đi ngẫu nhiên 3 bước trên `KGEnv` với seed cố định.
 3. **Tỷ lệ mất đường vì cắt cạnh (`unreachable_dev`):** số câu và % câu dev không còn đáp án đi tới được sau giới hạn `max_actions = 256`.
 
-Số PPRR trích SRN (RL thuần) đạt 89,2 Hits@1 trên PQ-Mix chỉ để tham chiếu, không phải điều kiện của K5: SRN khác kiến trúc và cách chia dữ liệu.
+Số PPRR trích SRN (RL thuần) đạt 89,2 Hits@1 trên PQ-Mix chỉ để tham chiếu, không phải mục tiêu cần đạt: SRN khác kiến trúc và cách chia dữ liệu.
 
 ## 8. Thứ tự triển khai
 1. `env.py` + `text_encoder.py` (`encode_tokens`, `QuestionBank`) + test môi trường.

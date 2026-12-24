@@ -1,4 +1,4 @@
-"""Compute planner quality statistics from subq_<split>.jsonl outputs (plan T4 / Table 3 & Table 4).
+"""Compute planner quality statistics from subq_<split>.jsonl outputs.
 
 Metrics computed per dataset:
     - valid_rate:        share of questions with valid=True (passed KG-alignment check)

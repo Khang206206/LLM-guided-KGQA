@@ -3,7 +3,7 @@
 Loads the checkpoint, checks KG id alignment, encodes questions with the frozen text encoder,
 runs `evaluate_policy` (beam search), measures inference latency (`ms_per_q`), writes predictions to
     $KGQA_OUTPUT_DIR/agent/<train_dataset>/<method>/seed<seed>/predictions_<split>_<dataset>.jsonl
-and appends metrics to $KGQA_OUTPUT_DIR/results.csv following plan sections 2.3 and 2.4.
+and appends metrics to $KGQA_OUTPUT_DIR/results.csv.
 
 Example:
     python scripts/eval_agent.py \

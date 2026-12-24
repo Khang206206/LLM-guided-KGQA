@@ -18,9 +18,9 @@ fewshot_dir: prompts/fewshot        # <family>.txt, family = dataset name before
 # KG-alignment check (paper: tau = 0.6 with BERT); re-tune for the encoder below.
 # Multilingual so Vietnamese questions can be used later without retraining.
 # NOTE: e5 cosines sit in ~0.70-0.92 even for wrong hops, so tau=0.6 filtered nothing;
-# K2 run (200 q per dataset): hop-level AUC 0.58 < 0.7, so tau = 0 and the plan check is structural only.
+# on 200 questions per dataset the hop-level AUC 0.58 < 0.7, so tau = 0 and the plan check is structural only.
 encoder: intfloat/multilingual-e5-small
 encoder_query_prefix: "query: "     # E5 convention: sub-questions are queries,
 encoder_passage_prefix: "passage: " # relation names are passages
-tau: 0.0                          # K3 (07/12): cosine does not separate right from wrong hops (AUC 0.58 on PQ+PQL), so only the structural checks decide
+tau: 0.0                          # cosine does not separate right from wrong hops (AUC 0.58 on PQ+PQL), so only the structural checks decide
 max_retries: 2

@@ -1,4 +1,4 @@
-"""CPU unit tests for scripts/eval_agent.py (plan T2) and scripts/planner_stats.py (plan T4)."""
+"""CPU unit tests for scripts/eval_agent.py and scripts/planner_stats.py."""
 import csv
 import importlib.util
 import json
@@ -151,7 +151,7 @@ def test_eval_agent_writes_predictions_and_results_csv(tmp_path):
     q3 = next(r for r in rows if r["id"] == "q3")
     assert q3["ranked"] == [] and q3["predicted"] == []
 
-    # Verify results.csv rows (all + 1hop + 2hop) and notes format per section 2.3
+    # Verify results.csv rows (all + 1hop + 2hop) and notes format
     csv_path = out_dir / "results.csv"
     assert csv_path.exists()
     with csv_path.open(encoding="utf-8") as f:

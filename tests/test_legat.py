@@ -1,4 +1,4 @@
-"""CPU unit tests and B=2560, K=256 scalability benchmark for LEGAT (plan T1 / section 2.5)."""
+"""CPU unit tests and B=2560, K=256 scalability benchmark for LEGAT."""
 import os
 import sys
 import time
@@ -226,7 +226,7 @@ def test_lookahead_targets_and_loss_exactness():
 
 
 def test_legat_scale_b2560_k256_cpu():
-    """Plan 2.5 / T1 constraint: B=2560 (128 q x 20 rollouts), K=256, dim=200, layers=2, max_neighbors=32."""
+    """Must handle B=2560 (128 q x 20 rollouts), K=256, dim=200, layers=2, max_neighbors=32."""
     torch.manual_seed(42)
     E, R, K, dim = 4000, 32, 256, 200
     B_q, n_roll = 128, 20

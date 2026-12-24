@@ -3,7 +3,7 @@
 - q: frozen token vectors; per-step projection q^(t) = tanh(W_t q)                      (Eq. 4)
 - q_t: attention over question tokens conditioned on each candidate relation r*        (Eq. 5-6)
 - h_t: LSTM over previously taken relations
-- g_{e_t}: LEGAT node state of the current entity (legat_layers > 0; zeros when LEGAT is off, K5)
+- g_{e_t}: LEGAT node state of the current entity (legat_layers > 0; zeros when LEGAT is off)
 Without LEGAT the current entity is NOT part of the state (g_t = 0); position enters only through the action mask and the
 action vectors [relation; entity]. See docs/agent-design.md section 5.
 """

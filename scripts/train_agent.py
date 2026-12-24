@@ -17,7 +17,7 @@ if __name__ == "__main__":
     ap.add_argument("--steps", type=int, default=None)
     ap.add_argument("--seed", type=int, default=None, help="overrides seed in the config")
     ap.add_argument("--kge", type=int, choices=[0, 1], default=None,
-                    help="1/0 overrides use_kge_init and use_soft_reward together (A/B of ConvE, plan 2.6)")
+                    help="1/0 overrides use_kge_init and use_soft_reward together (A/B of ConvE)")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a config value (after --kge)")
     ap.add_argument("--resume", action="store_true")
     args = ap.parse_args()
