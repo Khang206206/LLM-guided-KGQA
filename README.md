@@ -285,7 +285,8 @@ python scripts/train_agent.py --dataset pq-mix --seed 0 --kge 1
 
 - `configs/kge/conve.yaml` có mục `datasets:` để đặt riêng cho từng dataset (PQ/PQL dùng batch 128, patience 40 vì KG nhỏ).
 - `best.pt` được chọn theo **dev Hits@1**; mỗi lần train ghi một dòng `split=dev` vào `outputs/results.csv`.
-- 🚧 Reward theo câu hỏi con (PP), LEGAT, nạp ConvE vào agent và đánh giá test của agent đang làm (tuần 2). Các config `pprr.yaml`, `ablation_no_pp.yaml`, `ablation_no_legat.yaml` đã có nhưng chưa chạy được.
+- Chọn biến thể bằng `--config`: `configs/agent/pprr.yaml` (đầy đủ), `ablation_no_pp.yaml` (RL + LEGAT), `ablation_no_legat.yaml` (RL + PP), `rl_only.yaml` (mặc định). `pprr` và `ablation_no_legat` cần `outputs/planner/<dataset>/subq_train.jsonl`.
+- Chấm test từ checkpoint: `python scripts/eval_agent.py --ckpt outputs/agent/pq-mix/pprr-full/seed0/best.pt --dataset pq-mix --method pprr-full --seed 0`.
 
 ### Dịch câu hỏi sang tiếng Việt
 
@@ -356,8 +357,8 @@ Chất lượng planner trên PathQuestion được đo bằng tỉ lệ khớp 
 - [x] Agent RL: môi trường, policy, REINFORCE, beam search; baseline RL-only 3 seed (dev)
 - [x] Dịch 500 câu test MetaQA 1/2/3-hop sang tiếng Việt
 - [ ] Agent: nạp ConvE, reward mềm, đánh giá test
-- [ ] Reward theo câu hỏi con (PP)
-- [ ] Mạng lookahead LEGAT và loss lookahead
+- [x] Reward theo câu hỏi con (PP)
+- [x] Mạng lookahead LEGAT và loss lookahead
 - [ ] Baseline RL thuần và các ablation (w/o PP, w/o LEGAT)
 
 [⬆ Về đầu trang](#llm-guided-kgqa)

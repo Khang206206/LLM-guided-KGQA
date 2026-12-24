@@ -128,13 +128,6 @@ def test_train_end_to_end_with_pp(tmp_path):
     assert (tmp_path / "out" / "planner" / "toy" / "subq_vecs.pt").exists()
 
 
-def test_legat_flag_refused_until_wired(tmp_path):
-    toy_dataset(tmp_path)
-    cfg = dict(CFG, method="x", max_actions=256, history_dim=16, hidden_dim=16, batch_size=4, epochs=1, use_legat=True)
-    with pytest.raises(NotImplementedError):
-        train(cfg, "toy", seed=0, encoder=FakeEncoder(L=3, D=QD), data_dir=tmp_path / "data", output_dir=tmp_path / "out")
-
-
 def test_method_names_and_flags():
     want = {"rl_only": ("rl-only", False, False), "ablation_no_legat": ("rl+pp", True, False),
             "ablation_no_pp": ("rl+legat", False, True), "pprr": ("pprr-full", True, True)}

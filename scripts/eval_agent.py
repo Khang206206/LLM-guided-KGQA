@@ -123,6 +123,8 @@ def eval_checkpoint(
         history_dim=history_dim,
         hidden_dim=hidden_dim,
         legat_dim=legat_dim,
+        legat_layers=int(ck_cfg.get("legat_layers", 2)) if ck_cfg.get("use_legat") else 0,
+        legat_max_neighbors=int(ck_cfg.get("legat_max_neighbors", 32)),
     ).to(device)
     policy.load_state_dict(state_dict)
     policy.eval()

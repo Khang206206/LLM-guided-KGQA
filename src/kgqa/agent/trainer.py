@@ -5,8 +5,28 @@ import numpy as np
 import torch
 
 from ..metrics import evaluate
+from .legat import lookahead_loss, lookahead_targets
 from .reward import terminal_reward
 from .rollout import beam_search, reinforce_loss, sample_rollouts
+
+
+def lookahead_supervision(env, batch, topics: torch.Tensor, pp, plan_rows: torch.Tensor,
+                          center: bool = False) -> torch.Tensor | None:
+    """LEGAT lookahead loss (Eq. 10), averaged over steps; topics / plan_rows are per rollout [B].
+
+    The score of an edge e_t -> e' at step t rates the relations leaving e', i.e. the NEXT hop, so its target uses
+    sub-question t+1. Rows without a plan or without a next sub-question are left out; None if nothing is left."""
+    losses, cur = [], topics
+    for t, scores in enumerate(batch.lookahead[:-1]):
+        subq = pp.subq_vecs[plan_rows.clamp(min=0), t + 1].float()
+        keep = (plan_rows >= 0) & (subq.abs().sum(-1) > 0)
+        if keep.any():
+            at = cur[keep]
+            target = lookahead_targets(env.action_ent[at], env.action_rel, env.action_mask,
+                                       pp.rel_table[: pp.num_real], subq[keep], center=center)
+            losses.append(lookahead_loss(scores[keep], target, env.action_mask[at]))
+        cur = batch.ent_paths[:, t]
+    return torch.stack(losses).mean() if losses else None
 
 
 def train_step(env, policy, optimizer, scaler, q_tokens, q_mask, topic_entities, answers: list[set[int]],
@@ -30,6 +50,13 @@ def train_step(env, policy, optimizer, scaler, q_tokens, q_mask, topic_entities,
             rewards = rewards + hop
         loss, stats = reinforce_loss(batch, rewards, baseline, cfg["gamma"], cfg["entropy_beta"],
                                      per_question=n_roll if cfg.get("baseline_mode") == "question" else 0)
+        weight = cfg.get("lookahead_loss_weight", 0.0)
+        if weight and batch.lookahead is not None and pp is not None:
+            look = lookahead_supervision(env, batch, topic_entities.repeat_interleave(n_roll), pp,
+                                         plan_rows.repeat_interleave(n_roll), bool(cfg.get("lookahead_center")))
+            if look is not None:
+                loss = loss + weight * look
+                stats.update(loss=loss.item(), lookahead_loss=look.item())
     optimizer.zero_grad(set_to_none=True)
     scaler.scale(loss).backward()
     scaler.unscale_(optimizer)
@@ -137,6 +164,9 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
     data_dir, output_dir = Path(data_dir or DATA_DIR), Path(output_dir or OUTPUT_DIR)
     set_seed(seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    supervise = bool(cfg.get("use_legat") and cfg.get("lookahead_loss_weight"))
+    if supervise and not cfg.get("use_planner_reward"):
+        raise ValueError("lookahead_loss_weight > 0 needs the planner's sub-questions: set use_planner_reward, or the weight to 0")
     ds = data_dir / "processed" / dataset
     kg = KnowledgeGraph.from_tsv(ds / "kb.tsv", add_inverse=True)
     train_all, dev = load_qa(ds / "train.jsonl"), load_qa(ds / "dev.jsonl")
@@ -155,7 +185,9 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
 
     policy = PolicyNet(env.num_entities, env.num_relations, env.pad_ent, env.pad_rel, env.start_rel,
                        max_hops=cfg["max_hops"], q_dim=bank.tokens.shape[-1], history_dim=cfg["history_dim"],
-                       hidden_dim=cfg["hidden_dim"]).to(device)
+                       hidden_dim=cfg["hidden_dim"],
+                       legat_layers=cfg.get("legat_layers", 2) if cfg.get("use_legat") else 0,
+                       legat_max_neighbors=cfg.get("legat_max_neighbors", 32)).to(device)
     conve = None
     if cfg.get("use_kge_init") or cfg.get("use_soft_reward"):
         conve = load_conve(cfg["kge_ckpt"], kg, device)
@@ -171,14 +203,12 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
         state = load_checkpoint(out / "last.pt", policy=policy, optimizer=optimizer, scaler=scaler, kg=kg, device=device)
         print(f"resumed from {out / 'last.pt'} at step {state['global_step']}, epoch {state['epoch']}")
 
-    if cfg.get("use_legat"):
-        raise NotImplementedError("LEGAT is not wired into the policy yet (K6/K8)")
     pp = plan_rows = None
     if cfg.get("use_planner_reward"):
         pp = PPReward.build(cfg["subq_file"], train_ex, kg, encoder, cfg["max_hops"],
                             cache_path=output_dir / "planner" / dataset / "subq_vecs.pt",
                             center=bool(cfg.get("hop_reward_center")),
-                            guide=cfg.get("pp_guide", "cosine")).to(device)
+                            guide=cfg.get("pp_guide", "cosine"), keep_subq=supervise).to(device)
         plan_rows = pp.rows(train_ex)
         print(f"PP reward: valid plan for {int((plan_rows >= 0).sum())}/{len(train_ex)} train questions "
               f"(lambda_init={cfg['lambda_init']}, lambda_decay={cfg['lambda_decay']})")
@@ -221,7 +251,8 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
             if state["global_step"] % cfg["log_every"] == 0 or b == n_batches - 1 or stopped:
                 print(f"[epoch {epoch + 1}/{cfg['epochs']} | step {state['global_step']}] loss={stats['loss']:.4f} "
                       f"pg={stats['pg_loss']:.4f} "
-                      f"{'hop=%.3f ' % stats['hop_reward'] if 'hop_reward' in stats else ''}ent={stats['entropy']:.3f} reward={stats['reward']:.3f} "
+                      f"{'hop=%.3f ' % stats['hop_reward'] if 'hop_reward' in stats else ''}"
+                      f"{'look=%.4f ' % stats['lookahead_loss'] if 'lookahead_loss' in stats else ''}ent={stats['entropy']:.3f} reward={stats['reward']:.3f} "
                       f"baseline={state['baseline']:.3f} ({time.perf_counter() - started:.0f}s)")
             if stopped:
                 break
@@ -242,6 +273,7 @@ def train(cfg: dict, dataset: str, seed: int, steps: int | None = None, resume: 
                      f"steps={state['global_step']} kge_init={int(bool(cfg.get('use_kge_init')))} "
                      f"soft={int(bool(cfg.get('use_soft_reward')))} soft_scale={cfg.get('soft_reward_scale', 1.0)}"
                      + (f" lambda_decay={cfg['lambda_decay']} center={int(bool(cfg.get('hop_reward_center')))} guide={cfg.get('pp_guide', 'cosine')}" if pp is not None else "")
+                     + (f" legat_layers={cfg.get('legat_layers', 2)} lookahead={cfg.get('lookahead_loss_weight', 0.0)} look_center={int(bool(cfg.get('lookahead_center')))}" if cfg.get("use_legat") else "")
                      + f" baseline={cfg.get('baseline_mode', 'scalar')}",
                path=output_dir / "results.csv")
     print(f"final dev (best.pt): {_fmt(metrics)}")

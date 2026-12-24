@@ -11,6 +11,15 @@ class RolloutBatch:
     entropies: torch.Tensor        # [B, T]
     rel_paths: torch.Tensor        # [B, T]
     ent_paths: torch.Tensor        # [B, T]
+    lookahead: list[torch.Tensor] | None = None  # per step: LEGAT edge scores n [B, max_actions]; None without LEGAT
+
+
+def graph_state(env, policy, entities: torch.Tensor):
+    """LEGAT node states g [B, dim] and edge scores n [B, max_actions] of `entities`; (None, None) without LEGAT."""
+    legat = getattr(policy, "legat", None)
+    if legat is None:
+        return None, None
+    return legat(entities, env.action_rel, env.action_ent, env.action_mask, policy.entity_emb, policy.relation_emb)
 
 
 def sample_rollouts(env, policy, q_tokens: torch.Tensor, q_mask: torch.Tensor, topic_entities: torch.Tensor,
@@ -20,11 +29,13 @@ def sample_rollouts(env, policy, q_tokens: torch.Tensor, q_mask: torch.Tensor, t
     q_batch_idx = torch.arange(len(topic_entities), device=device).repeat_interleave(num_rollouts)
     cur = topic_entities.repeat_interleave(num_rollouts)
     state = policy.init_history(len(cur), device)
-    logps, ents, rels, ent_path = [], [], [], []
+    logps, ents, rels, ent_path, lookahead = [], [], [], [], []
     for t in range(max_hops):
         rel_ids, ent_ids, mask = env.actions(cur)
+        g, n = graph_state(env, policy, cur)
+        lookahead.append(n)
         q_proj = policy.project_questions(t, q_tokens)
-        log_probs, eff = policy.step(t, state, q_proj, q_mask, q_batch_idx, rel_ids, ent_ids, mask,
+        log_probs, eff = policy.step(t, state, q_proj, q_mask, q_batch_idx, rel_ids, ent_ids, mask, g_t=g,
                                      action_dropout=action_dropout)
         pick = torch.distributions.Categorical(logits=log_probs).sample()
         rows = torch.arange(len(cur), device=device)
@@ -35,7 +46,8 @@ def sample_rollouts(env, policy, q_tokens: torch.Tensor, q_mask: torch.Tensor, t
         ent_path.append(cur)
         state = policy.update_history(rels[-1], state)
     stack = lambda xs: torch.stack(xs, dim=1)  # noqa: E731
-    return RolloutBatch(cur, stack(logps), stack(ents), stack(rels), stack(ent_path))
+    return RolloutBatch(cur, stack(logps), stack(ents), stack(rels), stack(ent_path),
+                        None if lookahead[0] is None else lookahead)
 
 
 def reinforce_loss(batch: RolloutBatch, step_rewards: torch.Tensor, baseline: float, gamma: float = 0.95,
@@ -84,7 +96,8 @@ def beam_search(env, policy, q_tokens: torch.Tensor, q_mask: torch.Tensor, topic
         rel, ent, mask = env.actions(cur.reshape(-1))
         K = rel.shape[1]
         q_idx = torch.arange(Bq, device=device).repeat_interleave(W)
-        lp, _ = policy.step(t, state, policy.project_questions(t, q_tokens), q_mask, q_idx, rel, ent, mask)
+        g, _ = graph_state(env, policy, cur.reshape(-1))
+        lp, _ = policy.step(t, state, policy.project_questions(t, q_tokens), q_mask, q_idx, rel, ent, mask, g_t=g)
         lp = lp.masked_fill(~mask, float("-inf"))
         total = (scores.reshape(-1, 1) + lp).reshape(Bq, W * K)
         n = min(beam_size, W * K)

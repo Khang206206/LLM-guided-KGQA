@@ -22,7 +22,9 @@ use_legat: true              # lookahead graph attention
 lambda_init: 1.0
 lambda_decay: 0            # K4: chosen on pq-mix dev (0: 91.84, 3e-4: 91.42, 3.5e-5: 89.59); differences are within noise
 lookahead_loss_weight: 0.1
+lookahead_center: false      # subtract the mean cosine from the lookahead targets (raw targets are all ~0.8)
 legat_layers: 2
+legat_max_neighbors: 32      # edges per node in the inner LEGAT layer (random sample in training, first 32 at inference)
 
 max_hops: 3
 history_dim: 200

@@ -10,6 +10,8 @@ Lookahead supervision:
 """
 from __future__ import annotations
 
+import math
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -46,9 +48,11 @@ class LEGATLayer(nn.Module):
 
     Algebraic factorization of Eq. 7-8 avoids materializing any [B, K, dim] tensor:
         m_{ji} = u_i + v_r,   where u_i = W_e g_i + b_m,  v_r = W_r e_r
-        n_{ji} = tanh(alpha_i + beta_r),
+        n_{ji} = tanh((alpha_i + beta_r) / sqrt(dim)),
             alpha_i = w_g^T g_i + w_m^T u_i + b_s,   beta_r = w_m^T v_r
         sum_k n_{j,k} m_{j,k} = sum_k n_{j,k} u_{i_k} + sum_k n_{j,k} v_{r_k}
+    The 1/sqrt(dim) only rescales W_b, b_b. Without it a couple of Adam steps push every score to +-1, where tanh has
+    no gradient left and the lookahead loss stops moving.
     """
 
     def __init__(self, dim: int):
@@ -100,7 +104,7 @@ class LEGATLayer(nn.Module):
         alpha = (self.score_g(g_nodes) + self.score_m(u)).squeeze(-1)       # [V]
         beta = self.score_m(v).squeeze(-1)                                  # [R_total]
 
-        raw_score = alpha[safe_ent] + beta[safe_rel]                        # [U, K]
+        raw_score = (alpha[safe_ent] + beta[safe_rel]) / math.sqrt(self.dim)  # [U, K]
         n = torch.tanh(raw_score) * mask.to(raw_score.dtype)                # [U, K], exact 0 on masked edges
 
         w = n.to(u.dtype)
@@ -197,12 +201,15 @@ def lookahead_targets(
     action_mask: torch.Tensor,
     relation_text_vecs: torch.Tensor,
     subq_vecs: torch.Tensor,
+    center: bool = False,
 ) -> torch.Tensor:
     """Compute Eq. 10 lookahead targets c [B, K] = mean_{r in N_real(e)} cos(r, sq*).
 
     Column 0 of action_rel is NO_OP (rel_id = R) and padded slots have pad_rel = R + 1, pad_ent = E.
     Since `relation_text_vecs` has R rows (real relations 0..R-1), NO_OP and pad_rel are excluded;
     entities with no real outgoing edges (including pad_ent) receive target 0.
+    center=True subtracts the mean cosine of sq* to all relations (as the PP reward does): e5 cosines are all ~0.8, so
+    the raw target is nearly the same number for every edge.
     """
     B, K = next_entities.shape
     if B == 0 or K == 0:
@@ -223,6 +230,8 @@ def lookahead_targets(
     sum_vec = F.embedding_bag(safe_rel, rel_vecs, mode="sum", per_sample_weights=weights)   # [U, d]
     counts = weights.sum(dim=-1, keepdim=True)                                              # [U, 1]
     mean_vec = sum_vec / counts.clamp(min=1.0)                                              # [U, d]
+    if center:
+        mean_vec = mean_vec - rel_vecs.mean(0) * (counts > 0)
 
     # Chunk dot product along B to keep memory bounded when B=2560, K=256, d=384.
     out = torch.empty((B, K), device=next_entities.device, dtype=torch.float32)
