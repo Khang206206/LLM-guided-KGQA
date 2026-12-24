@@ -1,0 +1,6 @@
+# RL + PP with entity/relation embeddings initialised from ConvE trained on the whole KG
+# (python scripts/train_kge.py --dataset <dataset> --all-triples). The soft terminal reward stays off.
+base: configs/agent/ablation_no_legat.yaml
+method: rl+pp+conve
+use_kge_init: true
+kge_ckpt: ${OUTPUT_DIR}/kge/${dataset}/conve-all-triples.pt

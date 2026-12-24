@@ -1,5 +1,6 @@
 import argparse
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -131,3 +132,47 @@ def test_train_kge_applies_per_dataset_overrides(tmp_path, monkeypatch):
     cfg = torch.load(tmp_path / "out" / "kge" / "pq-mix" / "conve.pt", weights_only=False)["config"]
     assert (cfg["batch_size"], cfg["patience"]) == (128, 40)
     assert "datasets" not in cfg
+
+
+def test_train_kge_all_triples_leaves_no_entity_out_and_keeps_the_split_checkpoint(tmp_path, monkeypatch, capsys):
+    torch = pytest.importorskip("torch")
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("train_kge", root / "scripts" / "train_kge.py")
+    tk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tk)
+    ds = tmp_path / "data" / "processed" / "pq-mix"
+    ds.mkdir(parents=True)
+    (ds / "kb.tsv").write_text("".join(f"a{i}\tr{i % 2}\tb{i}\n" for i in range(40)), encoding="utf-8")
+    monkeypatch.setattr(tk, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(tk, "OUTPUT_DIR", tmp_path / "out")
+    seen = []
+
+    class Spy(tk.OneToNDataset):
+        def __init__(self, hr_to_tails, *a):
+            seen.append({e for (h, _), tails in hr_to_tails.items() for e in (h, *tails)})
+            super().__init__(hr_to_tails, *a)
+
+    monkeypatch.setattr(tk, "OneToNDataset", Spy)
+    out = tmp_path / "out" / "kge" / "pq-mix"
+    base = dict(config=str(root / "configs/kge/conve.yaml"), dataset="pq-mix", eval_every=1, patience=None, seed=42)
+
+    tk.main(argparse.Namespace(**base, epochs=1))
+    split_ckpt = (out / "conve.pt").read_bytes()
+    tk.main(argparse.Namespace(**base, epochs=3, all_triples=True))
+    assert len(seen[0]) < 80 and len(seen[1]) == 80
+    assert (out / "conve.pt").read_bytes() == split_ckpt
+
+    ck = torch.load(out / "conve-all-triples.pt", weights_only=False)
+    assert ck["epoch"] == 3 and ck["all_triples"] is True  # fixed length: nothing is held out to stop on
+    report = json.loads((out / "metrics-all-triples.json").read_text(encoding="utf-8"))
+    assert "train_fit" in report and not {"valid", "test"} & set(report)  # seen triples are not a link-prediction score
+    capsys.readouterr()
+    tk.main(argparse.Namespace(**base, epochs=3, all_triples=True))
+    assert "skip" in capsys.readouterr().out
+
+
+def test_all_triples_epochs_come_from_the_dataset_config():
+    from kgqa.config import load_config
+
+    datasets = load_config("configs/kge/conve.yaml")["datasets"]
+    assert {k: v["all_triples_epochs"] for k, v in datasets.items()} == {"pq-mix": 170, "pql-mix": 120, "metaqa-30k": 85}

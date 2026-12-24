@@ -224,6 +224,7 @@ Cell đầu tiên của mỗi notebook tự làm các việc sau:
 | `05_rl_only` | Train baseline RL-only, 3 seed × 3 dataset, chạy song song trên 2 GPU |
 | `06_baselines_llm` | **Chạy thử trên T4**: chọn backend, đo VRAM và tốc độ; baseline LLM-only; ước lượng thời gian của planner |
 | `07_translate_vi` | Dịch 500 câu test mỗi dataset sang tiếng Việt bằng Qwen, kiểm tra tự động |
+| `09_rl_pp_conve` | `rl+pp` khởi tạo từ ConvE: train ConvE (100% triple), agent 3 seed × 3 dataset, chấm test, đóng gói zip |
 
 ### Lưu ý khi chạy trên T4
 
@@ -276,6 +277,9 @@ Mỗi câu hỏi, LLM nhận số hop (chỉ dùng lúc train), vài ví dụ m�
 ```bash
 # ConvE -> outputs/kge/<dataset>/conve.pt + metrics.json; bỏ qua dataset đã có metrics.json, chạy tiếp từ conve.pt
 python scripts/train_kge.py --dataset pq-mix
+# ConvE trên toàn bộ triple (để khởi tạo embedding cho agent, không có điểm link prediction) -> conve-all-triples.pt
+python scripts/train_kge.py --dataset pq-mix --all-triples
+python scripts/train_agent.py --config configs/agent/rl_pp_conve.yaml --dataset pq-mix --seed 0
 # baseline RL-only (reward 0/1) -> outputs/agent/<dataset>/rl-only/seed<k>/{last,best}.pt
 python scripts/train_agent.py --dataset pq-mix --seed 0
 python scripts/train_agent.py --dataset pq-mix --steps 10 --seed 0   # chạy thử
@@ -285,7 +289,7 @@ python scripts/train_agent.py --dataset pq-mix --seed 0 --kge 1
 
 - `configs/kge/conve.yaml` có mục `datasets:` để đặt riêng cho từng dataset (PQ/PQL dùng batch 128, patience 40 vì KG nhỏ).
 - `best.pt` được chọn theo **dev Hits@1**; mỗi lần train ghi một dòng `split=dev` vào `outputs/results.csv`.
-- Chọn biến thể bằng `--config`: `configs/agent/pprr.yaml` (đầy đủ), `ablation_no_pp.yaml` (RL + LEGAT), `ablation_no_legat.yaml` (RL + PP), `rl_only.yaml` (mặc định). `pprr` và `ablation_no_legat` cần `outputs/planner/<dataset>/subq_train.jsonl`.
+- Chọn biến thể bằng `--config`: `configs/agent/pprr.yaml` (đầy đủ), `ablation_no_pp.yaml` (RL + LEGAT), `ablation_no_legat.yaml` (RL + PP), `rl_pp_conve.yaml` (RL + PP, khởi tạo từ ConvE), `rl_only.yaml` (mặc định). `pprr` và `ablation_no_legat` cần `outputs/planner/<dataset>/subq_train.jsonl`.
 - Chấm test từ checkpoint: `python scripts/eval_agent.py --ckpt outputs/agent/pq-mix/pprr-full/seed0/best.pt --dataset pq-mix --method pprr-full --seed 0`.
 
 ### Dịch câu hỏi sang tiếng Việt

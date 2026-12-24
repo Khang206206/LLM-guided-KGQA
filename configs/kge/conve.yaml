@@ -16,6 +16,8 @@ fp16: true
 patience: 5  # evaluations without a better valid MRR before stopping
 # The PQ KGs are tiny (~10 steps/epoch at batch 512): train MRR sits near 0.15 until ~1500 steps and reaches 1.0
 # by ~3000, so early stopping used to end the run on that plateau (train MRR 0.14 on pq-mix).
+# all_triples_epochs: length of an --all-triples run (best epoch on the 90% split; median of 3 seeds for PQ/PQL, 1 seed for MetaQA); else `epochs`.
 datasets:
-  pq-mix: {batch_size: 128, patience: 40}
-  pql-mix: {batch_size: 128, patience: 40}
+  pq-mix: {batch_size: 128, patience: 40, all_triples_epochs: 170}
+  pql-mix: {batch_size: 128, patience: 40, all_triples_epochs: 120}
+  metaqa-30k: {all_triples_epochs: 85}
