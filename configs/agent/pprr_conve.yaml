@@ -1,0 +1,5 @@
+# RL + PP + LEGAT from the same ConvE init as rl_pp_conve.yaml, so the two differ only by LEGAT.
+base: configs/agent/pprr.yaml
+method: pprr-full+conve
+use_kge_init: true
+kge_ckpt: ${OUTPUT_DIR}/kge/${dataset}/conve-all-triples.pt
