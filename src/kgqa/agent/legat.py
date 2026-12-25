@@ -112,7 +112,10 @@ class LEGATLayer(nn.Module):
         agg = agg + F.embedding_bag(safe_rel, v.to(u.dtype), mode="sum", per_sample_weights=w)
 
         has_edge = mask.any(dim=-1, keepdim=True).to(g_dst.dtype)
-        g_new = g_dst + has_edge * self.f_m(agg.to(g_dst.dtype))
+        # f_m runs in fp32: on hub nodes its hidden values grow past the fp16 range (65504) and turn into NaN.
+        with torch.autocast(agg.device.type, enabled=False):
+            update = self.f_m(agg.float())
+        g_new = g_dst + has_edge * update.to(g_dst.dtype)
         return g_new, n
 
 

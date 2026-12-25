@@ -9,7 +9,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from kgqa.agent.env import KGEnv
-from kgqa.agent.legat import LEGAT, lookahead_loss, lookahead_targets
+from kgqa.agent.legat import LEGAT, LEGATLayer, lookahead_loss, lookahead_targets
 from kgqa.agent.policy import PolicyNet
 from kgqa.data.kg import KnowledgeGraph
 
@@ -288,3 +288,22 @@ def test_legat_single_layer_and_mixed_precision():
     loss.backward()
     assert g.shape == (3, 32) and n.shape == (3, env.action_rel.shape[1])
     assert torch.isfinite(loss)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="fp16 autocast is only used on CUDA")
+def test_layer_stays_finite_under_fp16_when_f_m_exceeds_the_fp16_range():
+    """Hub nodes sum up to 256 messages; on MetaQA f_m passed 65504 after ~20 epochs and the policy became NaN."""
+    torch.manual_seed(0)
+    layer = LEGATLayer(8).cuda()
+    with torch.no_grad():
+        layer.f_m[0].weight.mul_(1e4)
+        layer.f_m[2].weight.mul_(1e2)
+    nodes, rels = torch.randn(4, 8, device="cuda"), torch.randn(5, 8, device="cuda")
+    rel_ids = torch.randint(0, 5, (4, 64), device="cuda")
+    ent_ids = torch.randint(0, 4, (4, 64), device="cuda")
+    mask = torch.ones(4, 64, dtype=torch.bool, device="cuda")
+    expected, _ = layer(nodes, nodes, rels, rel_ids, ent_ids, mask)
+    with torch.autocast("cuda", dtype=torch.float16):
+        out, _ = layer(nodes, nodes, rels, rel_ids, ent_ids, mask)
+    assert torch.isfinite(out).all()
+    torch.testing.assert_close(out, expected, atol=1e-2, rtol=1e-2)
