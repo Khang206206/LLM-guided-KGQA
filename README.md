@@ -225,7 +225,7 @@ Cell đầu tiên của mỗi notebook tự làm các việc sau:
 | `06_baselines_llm` | **Chạy thử trên T4**: chọn backend, đo VRAM và tốc độ; baseline LLM-only; ước lượng thời gian của planner |
 | `07_translate_vi` | Dịch 500 câu test mỗi dataset sang tiếng Việt bằng Qwen, kiểm tra tự động |
 | `09_rl_pp_conve` | `rl+pp` khởi tạo từ ConvE: train ConvE (100% triple), agent 3 seed × 3 dataset, chấm test, đóng gói zip |
-| `10_pprr_full_conve` | Thêm LEGAT vào `rl+pp` + ConvE: MetaQA seed 0, PQ/PQL 3 seed, chấm test, so với notebook 09 |
+| `10_pprr_full_conve` | Thêm LEGAT vào `rl+pp` + ConvE: 3 seed × 3 tập, chấm test, so với notebook 09 |
 
 ### Lưu ý khi chạy trên T4
 
