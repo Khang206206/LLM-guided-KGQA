@@ -98,3 +98,19 @@ def test_kge_config_flags():
     assert load_config("configs/agent/rl_only.yaml", dataset="pq-mix")["use_kge_init"] is False
     cfg = load_config("configs/agent/pprr.yaml", dataset="pq-mix")
     assert cfg["use_kge_init"] is False and cfg["use_soft_reward"] is False and cfg["kge_ckpt"].endswith("kge/pq-mix/conve.pt")
+
+
+def test_rl_pp_conve_config_only_changes_the_embedding_init():
+    base = load_config("configs/agent/ablation_no_legat.yaml", dataset="pq-mix")
+    cfg = load_config("configs/agent/rl_pp_conve.yaml", dataset="pq-mix")
+    assert {k for k in cfg if cfg[k] != base[k]} == {"method", "use_kge_init", "kge_ckpt"}
+    assert cfg["method"] == "rl+pp+conve"  # own output folder: --resume must not pick up a random-init rl+pp checkpoint
+    assert cfg["use_kge_init"] is True and cfg["use_soft_reward"] is False
+    assert cfg["kge_ckpt"].endswith("kge/pq-mix/conve-all-triples.pt")
+
+
+def test_pprr_conve_config_differs_from_rl_pp_conve_only_by_legat():
+    main = load_config("configs/agent/rl_pp_conve.yaml", dataset="metaqa-30k")
+    cfg = load_config("configs/agent/pprr_conve.yaml", dataset="metaqa-30k")
+    assert {k for k in cfg if cfg[k] != main[k]} == {"method", "use_legat"}
+    assert cfg["method"] == "pprr-full+conve" and cfg["use_legat"] is True

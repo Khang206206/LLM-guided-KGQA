@@ -3,16 +3,16 @@ method: pprr-full
 dataset: metaqa-3hop
 kge_ckpt: ${OUTPUT_DIR}/kge/${dataset}/conve.pt
 subq_file: ${OUTPUT_DIR}/planner/${dataset}/subq_train.jsonl
-encoder: intfloat/multilingual-e5-small   # same encoder as the planner (multilingual, for Vietnamese later)
+encoder: intfloat/multilingual-e5-small   # same encoder as the planner (multilingual, so Vietnamese questions work too)
 encoder_query_prefix: "query: "
 encoder_passage_prefix: "passage: "
 
-use_kge_init: false          # K2: ConvE rejected (docs 2.6); flags kept for the appendix ablation
+use_kge_init: false          # off by default; rl_pp_conve.yaml and pprr_conve.yaml turn on the init only
 use_soft_reward: false
 soft_reward_scale: 1.0      # f_KGE multiplier for missed rollouts
-hop_reward_center: true      # subtract the mean cosine so a random relation is worth ~0 like NO_OP (raw cosines are all ~0.85; see docs)
+hop_reward_center: true      # subtract the mean cosine so a random relation is worth ~0 like NO_OP (raw cosines are all ~0.85)
 use_planner_reward: true     # Progressive Planning (PP)
-pp_guide: plan               # reward the hop that matches the planner's relation (K5 option 1); "cosine" = argmax cosine guide
+pp_guide: plan               # reward the hop that matches the planner's relation; "cosine" = argmax cosine guide
 use_legat: true              # lookahead graph attention
 # Per-hop reward R_h = λ·cos(r_g, r_h) with λ decaying over training (paper Eq. 14):
 #   λ(n) = lambda_init / (1 + lambda_decay · n),  n = training episodes so far
@@ -20,9 +20,11 @@ use_legat: true              # lookahead graph attention
 # assumes one dataset size, so re-tune lambda_decay for ours (PQL has 2k train questions, MetaQA 114k).
 # lambda_decay: 0 gives a constant λ = lambda_init (paper Table 5 tried 0.2 / 0.5 / 0.7 / 1.0).
 lambda_init: 1.0
-lambda_decay: 0            # K4: chosen on pq-mix dev (0: 91.84, 3e-4: 91.42, 3.5e-5: 89.59); differences are within noise
+lambda_decay: 0            # chosen on pq-mix dev (0: 91.84, 3e-4: 91.42, 3.5e-5: 89.59); differences are within noise
 lookahead_loss_weight: 0.1
+lookahead_center: false      # subtract the mean cosine from the lookahead targets (raw targets are all ~0.8)
 legat_layers: 2
+legat_max_neighbors: 32      # edges per node in the inner LEGAT layer (random sample in training, first 32 at inference)
 
 max_hops: 3
 history_dim: 200
@@ -40,7 +42,7 @@ seed: 42
 max_actions: 256
 baseline_decay: 0.05
 # "question": baseline = mean return of the same question's rollouts, per step. Fixes pq-mix seed 1 getting stuck (dev 77.2 -> 89.9)
-# with the old global scalar baseline ("scalar", moving average), see docs K7. Applies to every variant.
+# with the old global scalar baseline ("scalar", moving average). Applies to every variant.
 baseline_mode: question
 grad_clip: 5.0
 eval_every: 1

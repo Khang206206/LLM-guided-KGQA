@@ -1,4 +1,4 @@
-# K5 baseline: RL agent with terminal 0/1 reward only (no planner reward, no LEGAT, no KGE)
+# RL-only baseline: agent with terminal 0/1 reward only (no planner reward, no LEGAT, no KGE)
 base: configs/agent/pprr.yaml
 method: rl-only
 use_kge_init: false          # inherited from pprr.yaml

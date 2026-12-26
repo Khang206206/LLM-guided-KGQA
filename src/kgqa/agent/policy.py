@@ -3,9 +3,9 @@
 - q: frozen token vectors; per-step projection q^(t) = tanh(W_t q)                      (Eq. 4)
 - q_t: attention over question tokens conditioned on each candidate relation r*        (Eq. 5-6)
 - h_t: LSTM over previously taken relations
-- g_{e_t}: LEGAT node state (zeros when LEGAT is off, K5)
-The current entity is NOT part of the state (g_t = 0); position enters only through the action mask and the
-action vectors [relation; entity]. See docs/agent-design.md section 5.
+- g_{e_t}: LEGAT node state of the current entity (legat_layers > 0; zeros when LEGAT is off)
+Without LEGAT the current entity is NOT part of the state (g_t = 0); position enters only through the action mask and the
+action vectors [relation; entity]. See docs/agent-design.md section 2.
 """
 import math
 
@@ -13,11 +13,14 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from .legat import LEGAT
+
 
 class PolicyNet(nn.Module):
     def __init__(self, num_entities: int, num_relations: int, pad_ent: int, pad_rel: int, start_rel: int,
                  max_hops: int = 3, q_dim: int = 384, entity_dim: int = 200, relation_dim: int = 200,
-                 history_dim: int = 200, hidden_dim: int = 256, legat_dim: int = 200):
+                 history_dim: int = 200, hidden_dim: int = 256, legat_dim: int = 200,
+                 legat_layers: int = 0, legat_max_neighbors: int = 32):
         super().__init__()
         self.pad_ent, self.pad_rel, self.start_rel = pad_ent, pad_rel, start_rel
         self.num_rel_total = num_relations + 3  # real + NO_OP + PAD + START
@@ -34,6 +37,12 @@ class PolicyNet(nn.Module):
             nn.init.xavier_normal_(emb.weight)
             with torch.no_grad():
                 emb.weight[emb.padding_idx].zero_()
+        self.legat = None
+        if legat_layers:  # created last, so the weights above start the same with and without LEGAT
+            if not entity_dim == relation_dim == legat_dim:
+                raise ValueError(f"LEGAT shares the embeddings: entity_dim, relation_dim and legat_dim must match, "
+                                 f"got {entity_dim}, {relation_dim}, {legat_dim}")
+            self.legat = LEGAT(legat_dim, legat_layers, legat_max_neighbors)
 
     def project_questions(self, step: int, q_tokens: torch.Tensor) -> torch.Tensor:
         return torch.tanh(self.q_projs[step](q_tokens))
