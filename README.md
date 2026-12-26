@@ -223,7 +223,7 @@ Cell đầu tiên của mỗi notebook tự làm các việc sau:
 | `02_train_kge` | Pretrain ConvE trên 90% triple để đo link prediction |
 | `03_llm_decomposition` | Chạy planner Qwen, lưu câu hỏi con, đo chất lượng tách câu hỏi |
 | `04_train_agent` | Train một cấu hình trên một tập để chạy thử, mặc định RL-only trên PQ |
-| `05_rl_only` | Train RL-only và `rl+pp` (không ConvE), 3 seed × 3 dataset, chạy song song trên 2 GPU; chọn bằng `RUN_METHODS` |
+| `05_rl_without_conve` | Train RL-only và `rl+pp` (không ConvE), 3 seed × 3 dataset, chạy song song trên 2 GPU; chọn bằng `RUN_METHODS` |
 | `06_baselines_llm` | **Chạy thử trên T4**: chọn backend, đo VRAM và tốc độ; baseline LLM-only; ước lượng thời gian của planner |
 | `07_translate_vi` | Dịch 500 câu test mỗi dataset sang tiếng Việt bằng Qwen, kiểm tra tự động |
 | `08_eval_test_vi` | Chấm test RL-only 3 seed; chấm LLM-only, RL-only và planner trên câu hỏi tiếng Việt |
@@ -366,7 +366,7 @@ Checkpoint, kế hoạch của planner, bản dịch tiếng Việt và file d�
 |---|---|---|
 | Kế hoạch của planner | `03_llm_decomposition` | – |
 | LLM-only | `06_baselines_llm` | – |
-| RL-only, bỏ ConvE (train) | `05_rl_only` | `planner-subq-train.zip` |
+| RL-only, bỏ ConvE (train) | `05_rl_without_conve` | `planner-subq-train.zip` |
 | RL-only (test), bảng tiếng Việt của LLM-only và RL-only | `08_eval_test_vi` | `agent-rl-only-3seed.zip`, `metaqa-vi-translate.zip` |
 | RL+PP khởi tạo ConvE, bỏ ConvE (test) | `09_rl_pp_conve` | `planner-subq-train.zip`, `agent-rl-pp-3seed.zip` |
 | Thêm LEGAT | `10_pprr_full_conve` | `planner-subq-train.zip`, `conve-all-triples.zip`, `agent-rl-pp-conve-3seed.zip` |
