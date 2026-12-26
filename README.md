@@ -8,7 +8,7 @@ LLM lập kế hoạch suy luận, còn agent học tăng cường (RL) đi trê
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![LLM](https://img.shields.io/badge/LLM-Qwen2.5--7B-6E56CF)](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ)
-[![GPU](https://img.shields.io/badge/GPU-T4%2016GB-76B900?logo=nvidia&logoColor=white)](#lưu-ý-khi-chạy-trên-t4)
+[![GPU](https://img.shields.io/badge/GPU-T4%2016GB-76B900?logo=nvidia&logoColor=white)](#yêu-cầu)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 [Báo lỗi](https://github.com/Khang206206/LLM-guided-KGQA/issues) · [Đề xuất tính năng](https://github.com/Khang206206/LLM-guided-KGQA/issues)
@@ -25,18 +25,16 @@ LLM lập kế hoạch suy luận, còn agent học tăng cường (RL) đi trê
    - [Yêu cầu](#yêu-cầu)
    - [Cài đặt](#cài-đặt)
    - [Chạy trên Kaggle / Colab](#chạy-trên-kaggle--colab)
-   - [Lưu ý khi chạy trên T4](#lưu-ý-khi-chạy-trên-t4)
 5. [Hướng dẫn sử dụng](#hướng-dẫn-sử-dụng)
    - [Chuẩn bị dữ liệu](#1-chuẩn-bị-dữ-liệu)
    - [Baseline LLM-only và chạy thử trên T4](#2-baseline-llm-only-và-chạy-thử-trên-t4)
    - [Tách câu hỏi con bằng LLM](#3-tách-câu-hỏi-con-bằng-llm)
    - [Huấn luyện](#4-huấn-luyện)
-   - [Đánh giá](#5-đánh-giá)
+   - [Câu hỏi tiếng Việt](#5-câu-hỏi-tiếng-việt)
+   - [Đánh giá](#6-đánh-giá)
 6. [Kết quả](#kết-quả)
-7. [Lộ trình](#lộ-trình)
-8. [Giấy phép](#giấy-phép)
-9. [Ghi nhận](#ghi-nhận)
-10. [Tài liệu tham khảo](#tài-liệu-tham-khảo)
+   - [Tái lập kết quả](#tái-lập-kết-quả)
+7. [Giấy phép](#giấy-phép)
 
 ---
 
@@ -59,22 +57,22 @@ Thiết kế dựa trên **PPRR** ([Li et al., Findings of ACL 2026](https://acl
   câu hỏi ───►│ LLM planner (Qwen2.5-7B)                                    │
               │   → mỗi hop: 1 relation chọn từ KG + 1 câu hỏi con          │
               │   → kiểm tra khớp KG: đúng số hop, relation có thật, đường  │
-              │     đi tới được thực thể, cos(sq, relation) ≥ τ;            │
+              │     đi tới được thực thể, cos(sq, relation) ≥ τ (τ = 0);    │
               │     nếu không thì gửi lại lỗi để LLM sửa                    │
               └────────────────────────────┬────────────────────────────────┘
-                                           │ reward theo từng hop + mục tiêu lookahead
+                                           │ reward theo từng hop + khởi tạo ConvE
                                            ▼
  thực thể chủ đề ───► agent RL đi trên KG từng hop ───► thực thể đáp án
                       • policy: LSTM lịch sử đường đi + attention câu hỏi theo relation
-                      • LEGAT: graph attention với điểm "nhìn trước" (lookahead)
-                      • reward cuối: 1 nếu đúng, ngược lại là điểm mềm từ ConvE
+                      • embedding thực thể và relation khởi tạo từ ConvE
+                      • reward cuối: 1 nếu đúng, 0 nếu sai
 ```
 
 Phương pháp gồm bốn phần:
 
 1. **Lập kế hoạch dần dần (progressive planning).** LLM tách mỗi câu hỏi train thành các câu hỏi con, mỗi câu ứng với một hop. Ở mỗi hop, agent được thưởng nếu relation nó chọn khớp với câu hỏi con tương ứng.
-2. **Suy luận tăng cường (reinforced reasoning).** Agent được train bằng REINFORCE trên KG. Reward cuối dùng embedding ConvE để tín hiệu bớt thưa.
-3. **Lookahead theo cấu trúc (LEGAT).** Policy chấm điểm mỗi hành động theo mức độ hứa hẹn của *các hop tiếp theo* từ đó. Nhờ vậy loại sớm những nhánh đúng cục bộ nhưng dẫn vào ngõ cụt.
+2. **Suy luận tăng cường (reinforced reasoning).** Agent được train bằng REINFORCE trên KG. Embedding thực thể và relation được khởi tạo từ ConvE train trên toàn bộ triple của KG.
+3. **Lookahead theo cấu trúc (LEGAT), chỉ dùng trong ablation.** Policy chấm điểm mỗi hành động theo mức độ hứa hẹn của *các hop tiếp theo* từ đó. LEGAT không cải thiện kết quả nên không nằm trong mô hình chính.
 4. **Không cần LLM khi suy luận.** LLM chỉ chạy một lần, offline, và kết quả được lưu lại. Lúc test chỉ chạy agent, nên rất nhanh.
 
 ### Khác biệt so với bài báo gốc
@@ -82,8 +80,8 @@ Phương pháp gồm bốn phần:
 | | Bài báo PPRR | Project này |
 |---|---|---|
 | Planner | GPT-4 (API) | **Qwen2.5-7B-Instruct**, 4-bit, chạy local trên T4 |
-| Encoder văn bản | BERT | **multilingual-e5-small** (đa ngôn ngữ, để thêm câu hỏi tiếng Việt sau; τ sẽ tune lại) |
-| Planner | Chỉ tách câu hỏi con | Mỗi hop LLM **chọn relation** từ danh sách relation có thật trong KG ở hop đó, được biết số hop và có few-shot |
+| Encoder văn bản | BERT | **multilingual-e5-small** (đa ngôn ngữ, dùng được cho câu hỏi tiếng Việt; τ = 0, kế hoạch được kiểm tra theo cấu trúc) |
+| Cách lập kế hoạch | Chỉ tách câu hỏi con | Mỗi hop LLM **chọn relation** từ danh sách relation có thật trong KG ở hop đó, được biết số hop và có few-shot |
 | Dataset | WebQSP, PQ, PQL, MetaQA | **MetaQA, PQ, PQL** |
 | Phần cứng | 2× NVIDIA A40 | 2× T4 (Kaggle) / 1× T4 16 GB (Colab) |
 
@@ -143,17 +141,22 @@ LLM-guided-KGQA/
 │   ├── data/                   #   metaqa.yaml, pathquestion.yaml
 │   ├── kge/                    #   conve.yaml
 │   ├── planner/                #   qwen2.5-7b-awq.yaml  (backend auto|vllm|hf, τ, số lần thử lại)
-│   └── agent/                  #   pprr.yaml, ablation_no_pp.yaml, ablation_no_legat.yaml
-├── prompts/                    # decompose.txt, redecompose.txt, llm_only.txt
+│   └── agent/                  #   rl_only, rl_pp_conve (mô hình chính), pprr_conve (thêm LEGAT), …
+├── prompts/                    # decompose, redecompose, llm_only, translate_vi; fewshot/
 ├── scripts/                    # các lệnh chạy (notebook gọi các script này)
 │   ├── download_data.sh
 │   ├── prepare_metaqa.py
 │   ├── prepare_pathquestion.py
+│   ├── sample_metaqa.py        #   lấy mẫu metaqa-30k
+│   ├── data_stats.py           #   bảng thống kê dữ liệu
+│   ├── translate_vi.py         #   dịch câu hỏi test sang tiếng Việt
 │   ├── run_planner.py          #   LLM tách câu hỏi con, lưu kết quả, chạy tiếp được nếu bị ngắt
 │   ├── run_llm_only.py         #   baseline LLM-only + đo tốc độ/VRAM trên T4
 │   ├── train_kge.py
 │   ├── train_agent.py
-│   └── evaluate.py
+│   ├── eval_agent.py           #   chấm checkpoint của agent trên tập test
+│   ├── planner_stats.py        #   chất lượng planner, so sánh tiếng Anh và tiếng Việt
+│   └── evaluate.py             #   chấm một file prediction
 ├── src/kgqa/                   # package Python chính
 │   ├── config.py               #   nạp YAML
 │   ├── metrics.py              #   Hits@1, F1, tách theo số hop
@@ -165,9 +168,9 @@ LLM-guided-KGQA/
 │   ├── agent/                  #   môi trường, policy, LEGAT, reward
 │   ├── baselines/              #   LLM-only
 │   └── utils/                  #   đường dẫn, seed, thông tin GPU
-├── notebooks/                  # notebook "mỏng" cho Kaggle/Colab: 00_setup_env … 07_translate_vi
+├── notebooks/                  # notebook "mỏng" cho Kaggle/Colab: 00_setup_env … 10_pprr_full_conve
 ├── tests/                      # unit test chạy trên CPU
-├── docs/                       # báo cáo, hình, đối chiếu bài báo ↔ code, related work
+├── docs/                       # thiết kế agent, kết quả chi tiết, đối chiếu bài báo ↔ code, related work
 ├── data/                       # (gitignore) raw/ và processed/
 └── outputs/                    # (gitignore) checkpoint, log, prediction, kết quả planner
 ```
@@ -217,22 +220,15 @@ Cell đầu tiên của mỗi notebook tự làm các việc sau:
 |---|---|
 | `00_setup_env` | Thiết lập môi trường + chạy unit test |
 | `01_data_exploration` | Tải, xử lý và khám phá dữ liệu |
-| `02_train_kge` | Pretrain ConvE |
+| `02_train_kge` | Pretrain ConvE trên 90% triple để đo link prediction |
 | `03_llm_decomposition` | Chạy planner Qwen, lưu câu hỏi con, đo chất lượng tách câu hỏi |
-| `04_train_agent` | Train agent RL (chạy tiếp được nếu bị ngắt) |
-| `05_eval_ablation` | So sánh model đầy đủ với bản bỏ PP và bản bỏ LEGAT |
-| `05_rl_only` | Train baseline RL-only, 3 seed × 3 dataset, chạy song song trên 2 GPU |
+| `04_train_agent` | Train một cấu hình trên một tập để chạy thử, mặc định RL-only trên PQ |
+| `05_rl_only` | Train RL-only và `rl+pp` (không ConvE), 3 seed × 3 dataset, chạy song song trên 2 GPU; chọn bằng `RUN_METHODS` |
 | `06_baselines_llm` | **Chạy thử trên T4**: chọn backend, đo VRAM và tốc độ; baseline LLM-only; ước lượng thời gian của planner |
 | `07_translate_vi` | Dịch 500 câu test mỗi dataset sang tiếng Việt bằng Qwen, kiểm tra tự động |
-| `09_rl_pp_conve` | `rl+pp` khởi tạo từ ConvE: train ConvE (100% triple), agent 3 seed × 3 dataset, chấm test, đóng gói zip |
+| `08_eval_test_vi` | Chấm test RL-only 3 seed; chấm LLM-only, RL-only và planner trên câu hỏi tiếng Việt |
+| `09_rl_pp_conve` | **Mô hình chính**: `rl+pp` khởi tạo từ ConvE: train ConvE (100% triple), agent 3 seed × 3 dataset, chấm test, đóng gói zip |
 | `10_pprr_full_conve` | Thêm LEGAT vào `rl+pp` + ConvE: 3 seed × 3 tập, chấm test, so với notebook 09 |
-
-### Lưu ý khi chạy trên T4
-
-- **Độ chính xác số:** dùng fp16 ở mọi nơi, vì T4 không hỗ trợ bf16.
-- **Bộ nhớ planner:** Qwen2.5-7B-AWQ cần khoảng 5.5 GB VRAM. Prompt chỉ liệt kê relation có thật quanh thực thể ở từng hop, nên dài tối đa khoảng 1.000 token (PQL); `max_model_len: 4096` là dư.
-- **Backend:** mặc định là `auto`, tức thử vLLM trước và tự chuyển sang HF 4-bit (bitsandbytes) nếu vLLM không chạy được trên T4 (compute capability 7.5). Có thể ép bằng `--backend vllm` hoặc `--backend hf`.
-- **Kaggle 2× T4:** thêm `--tp 2` để vLLM chia model ra hai GPU.
 
 [⬆ Về đầu trang](#llm-guided-kgqa)
 
@@ -267,6 +263,8 @@ python scripts/run_llm_only.py --backend auto --sample 500 \
 python scripts/run_planner.py --dataset pq-mix --split train --limit 64
 # chạy đầy đủ (chạy tiếp được: các câu đã xử lý sẽ được bỏ qua)
 python scripts/run_planner.py --dataset pq-mix --split train
+# MetaQA: tách theo template, 5 câu đại diện mỗi template, dùng chung kế hoạch cho cả template
+python scripts/run_planner.py --dataset metaqa-30k --split train --per-template 5
 ```
 
 Cả hai script nhận `--backend auto|vllm|hf` và `--tp N` để ghi đè config.
@@ -290,18 +288,32 @@ python scripts/train_agent.py --dataset pq-mix --seed 0 --kge 1
 
 - `configs/kge/conve.yaml` có mục `datasets:` để đặt riêng cho từng dataset (PQ/PQL dùng batch 128, patience 40 vì KG nhỏ).
 - `best.pt` được chọn theo **dev Hits@1**; mỗi lần train ghi một dòng `split=dev` vào `outputs/results.csv`.
-- Chọn biến thể bằng `--config`: `configs/agent/pprr.yaml` (đầy đủ), `ablation_no_pp.yaml` (RL + LEGAT), `ablation_no_legat.yaml` (RL + PP), `rl_pp_conve.yaml` (RL + PP, khởi tạo từ ConvE), `pprr_conve.yaml` (đầy đủ, khởi tạo từ ConvE), `rl_only.yaml` (mặc định). `pprr` và `ablation_no_legat` cần `outputs/planner/<dataset>/subq_train.jsonl`.
-- Chấm test từ checkpoint: `python scripts/eval_agent.py --ckpt outputs/agent/pq-mix/pprr-full/seed0/best.pt --dataset pq-mix --method pprr-full --seed 0`.
+- Chọn biến thể bằng `--config`: `configs/agent/pprr.yaml` (đầy đủ), `ablation_no_pp.yaml` (RL + LEGAT), `ablation_no_legat.yaml` (RL + PP), `rl_pp_conve.yaml` (RL + PP, khởi tạo từ ConvE), `pprr_conve.yaml` (đầy đủ, khởi tạo từ ConvE), `rl_only.yaml` (mặc định). Mọi biến thể có PP (tất cả trừ `rl_only` và `ablation_no_pp`) cần `outputs/planner/<dataset>/subq_train.jsonl`.
+- Chấm test từ checkpoint: `python scripts/eval_agent.py --ckpt outputs/agent/pq-mix/rl+pp+conve/seed0/best.pt --dataset pq-mix --method rl+pp+conve --seed 0`.
 
-### Dịch câu hỏi sang tiếng Việt
+### 5. Câu hỏi tiếng Việt
 
 ```bash
 python scripts/translate_vi.py --tp 2 --datasets metaqa-1hop metaqa-2hop metaqa-3hop
 ```
 
-Kết quả ở `outputs/processed_vi/<dataset>-vi/` (`test.jsonl` + `kb.tsv`) và log từng câu ở `outputs/translate_vi/<dataset>/log.jsonl` (`ok`, `problems`). Câu không qua kiểm tra vẫn được ghi, có `ok=false`, để soát tay.
+Kết quả ở `data/processed/<dataset>-vi/` (`test.jsonl` + `kb.tsv`) và log từng câu ở `outputs/translate_vi/<dataset>/log.jsonl` (`ok`, `problems`). Câu không qua kiểm tra vẫn được ghi, có `ok=false`, để soát tay.
 
-### 5. Đánh giá
+Bảng kết quả dùng bản dịch đã được sửa sau khi soát, có trong `translate_vi/metaqa-vi-translate.zip` trên [Google Drive](#tái-lập-kết-quả). Giải nén tại thư mục gốc của repo; `eval_agent.py` tự tìm dữ liệu trong `outputs/processed_vi/`.
+
+Chấm mô hình chính trên câu hỏi tiếng Việt (agent chỉ train bằng tiếng Anh, KG giữ nguyên):
+
+```bash
+for seed in 0 1 2; do
+  for hop in 1 2 3; do
+    python scripts/eval_agent.py \
+      --ckpt outputs/agent/metaqa-30k/rl+pp+conve/seed$seed/best.pt \
+      --dataset metaqa-${hop}hop-vi --method rl+pp+conve-vi --seed $seed
+  done
+done
+```
+
+### 6. Đánh giá
 
 ```bash
 python scripts/evaluate.py --dataset pq-mix --split test \
@@ -324,47 +336,43 @@ python scripts/evaluate.py --dataset pq-mix --split test \
 
 ## Kết quả
 
-> 🚧 Đang chạy thí nghiệm. Bảng sẽ được điền dần khi có kết quả.
+Hits@1 (%) trên tập test, trung bình ± độ lệch chuẩn của 3 seed:
 
-Hits@1 (%) trên tập test:
+| Phương pháp | PQ | PQL | MetaQA 1-hop | MetaQA 2-hop | MetaQA 3-hop |
+|---|---|---|---|---|---|
+| LLM-only (Qwen2.5-7B, không dùng KG)¹ | 17.00 | 10.98 | 15.00 | 10.60 | 27.40 |
+| RL-only | 90.34 ± 2.72 | 88.76 ± 0.95 | 96.65 ± 0.19 | 87.38 ± 0.26 | 87.25 ± 0.55 |
+| **RL+PP, khởi tạo ConvE (mô hình chính)** | **92.17 ± 0.57** | 91.92 ± 1.09 | 96.77 ± 0.18 | **89.94 ± 0.15** | **89.30 ± 0.47** |
+| Ablation: bỏ ConvE | 90.58 ± 1.43 | **92.05 ± 0.66** | **96.84 ± 0.08** | 88.02 ± 0.05 | 87.36 ± 0.41 |
+| Ablation: thêm LEGAT | 92.12 ± 1.46 | 90.66 ± 0.79 | 96.43 ± 0.56 | 89.78 ± 0.02 | 89.02 ± 0.42 |
 
-| Phương pháp | MetaQA-3H | MetaQA-Mix | PQ-Mix | PQL-Mix |
-|---|---|---|---|---|
-| LLM-only, Qwen2.5-7B (không dùng KG; mẫu 500 câu, PQL đủ 264 câu) | 27.4 | – | 17.0 | 11.0 |
-| Baseline RL (kiểu MultiHopKG) | – | – | – | – |
-| Của ta, bỏ tách câu hỏi con (w/o PP) | – | – | – | – |
-| Của ta, bỏ LEGAT | – | – | – | – |
-| **Của ta (đầy đủ)** | – | – | – | – |
-| *Bài báo PPRR (planner GPT-4), để tham khảo* | *99.5* | – | *96.9* | *98.1* |
+¹ Một lần chạy trên mẫu 500 câu mỗi tập; PQL dùng đủ 264 câu.
 
-LLM-only MetaQA 1-hop / 2-hop: 15.0 / 10.6. Hits@1 của MetaQA-3H bị thổi phồng vì mỗi câu có nhiều đáp án (F1 chỉ 13.9).
+Hits@1 (%) trên cùng 500 câu MetaQA mỗi hop, câu hỏi tiếng Anh (EN) và bản dịch tiếng Việt (VI):
 
-Baseline RL-only (reward 0/1, chưa dùng ConvE), **dev** Hits@1, trung bình ± độ lệch chuẩn 3 seed: PQ-Mix 86.5 ± 8.0, PQL-Mix 92.1 ± 1.9, MetaQA-Mix (metaqa-30k) 90.4 ± 0.4. Số test sẽ được điền vào bảng khi có.
+| Phương pháp | 1-hop EN | 1-hop VI | 2-hop EN | 2-hop VI | 3-hop EN | 3-hop VI |
+|---|---|---|---|---|---|---|
+| LLM-only | 15.0 | 10.8 | 10.6 | 7.6 | 27.4 | 17.0 |
+| RL-only | 97.00 ± 0.40 | 89.40 ± 5.30 | 86.47 ± 2.37 | 45.60 ± 1.39 | 87.93 ± 0.50 | 38.87 ± 4.15 |
+| **RL+PP, khởi tạo ConvE** | 96.80 ± 0.00 | **94.07 ± 0.42** | **91.13 ± 0.31** | **64.60 ± 1.06** | **89.27 ± 1.10** | **49.40 ± 7.69** |
 
-Chất lượng planner trên PathQuestion được đo bằng tỉ lệ khớp hoàn toàn giữa chuỗi relation mà planner chọn và gold path, báo trong `notebooks/03_llm_decomposition.ipynb`. Phần tổng quan các phương pháp liên quan xem [`docs/related_work.md`](docs/related_work.md).
+F1, kết quả theo số hop và chất lượng planner: [`docs/results.md`](docs/results.md). Tổng quan các phương pháp liên quan: [`docs/related_work.md`](docs/related_work.md).
 
-[⬆ Về đầu trang](#llm-guided-kgqa)
+### Tái lập kết quả
 
----
+Checkpoint, kế hoạch của planner, bản dịch tiếng Việt và file dự đoán nằm trên [Google Drive](https://drive.google.com/drive/folders/1v48gRpk9Z00KORYUE9dHW_WAvWZhM1x_). Mỗi file zip chứa sẵn thư mục `outputs/`, nên chỉ cần giải nén tại thư mục gốc của repo, hoặc gắn làm input của notebook trên Kaggle.
 
-## Lộ trình
+| Kết quả | Notebook | Input cần có |
+|---|---|---|
+| Kế hoạch của planner | `03_llm_decomposition` | – |
+| LLM-only | `06_baselines_llm` | – |
+| RL-only, bỏ ConvE (train) | `05_rl_only` | `planner-subq-train.zip` |
+| RL-only (test), bảng tiếng Việt của LLM-only và RL-only | `08_eval_test_vi` | `agent-rl-only-3seed.zip`, `metaqa-vi-translate.zip` |
+| RL+PP khởi tạo ConvE, bỏ ConvE (test) | `09_rl_pp_conve` | `planner-subq-train.zip`, `agent-rl-pp-3seed.zip` |
+| Thêm LEGAT | `10_pprr_full_conve` | `planner-subq-train.zip`, `conve-all-triples.zip`, `agent-rl-pp-conve-3seed.zip` |
+| RL+PP trên tiếng Việt | lệnh ở mục [Câu hỏi tiếng Việt](#5-câu-hỏi-tiếng-việt) | `agent-rl-pp-conve-3seed.zip`, `metaqa-vi-translate.zip` |
 
-- [x] Khung project: config, script, notebook, test
-- [x] Pipeline MetaQA và PathQuestion, đã kiểm tra số câu so với bản chính thức và gold path đi tới được đáp án
-- [x] LLM planner: backend vLLM/HF, kiểm tra khớp KG, lưu kết quả chạy tiếp được (chưa chạy trên GPU)
-- [x] Đánh giá: Hits@1, F1, tách theo số hop, bảng `results.csv` chung
-- [x] Baseline LLM-only + notebook chạy thử trên T4 (`06_baselines_llm`)
-- [x] Chạy thử trên T4 (Kaggle): backend, VRAM, giây/câu, điểm LLM-only
-- [x] Planner chọn relation từ KG theo từng hop, có số hop và few-shot; encoder đa ngôn ngữ multilingual-e5-small
-- [x] Chốt τ = 0: kiểm tra plan theo cấu trúc (số hop, relation có trong danh sách, đường đi tới được thực thể) thay cho cosine, vì cos của e5 không phân biệt được hop đúng/sai
-- [x] Chạy planner cho toàn bộ tập train (PQ, PQL, MetaQA 90k câu theo template)
-- [x] Pretrain ConvE cho 3 KG
-- [x] Agent RL: môi trường, policy, REINFORCE, beam search; baseline RL-only 3 seed (dev)
-- [x] Dịch 500 câu test MetaQA 1/2/3-hop sang tiếng Việt
-- [ ] Agent: nạp ConvE, reward mềm, đánh giá test
-- [x] Reward theo câu hỏi con (PP)
-- [x] Mạng lookahead LEGAT và loss lookahead
-- [ ] Baseline RL thuần và các ablation (w/o PP, w/o LEGAT)
+Train trên GPU không tất định hoàn toàn, nên chạy lại cùng seed có thể cho số hơi khác.
 
 [⬆ Về đầu trang](#llm-guided-kgqa)
 
@@ -372,33 +380,17 @@ Chất lượng planner trên PathQuestion được đo bằng tỉ lệ khớp 
 
 ## Giấy phép
 
-Phát hành theo **giấy phép MIT**. Xem [`LICENSE`](LICENSE).
+Mã nguồn trong repo phát hành theo **giấy phép MIT**, xem [`LICENSE`](LICENSE). Bạn được dùng, sửa và phân phối lại, kể cả cho mục đích thương mại, miễn là giữ nguyên thông báo bản quyền và nội dung giấy phép.
 
-Các project bên thứ ba chỉ được dẫn link để tham khảo, không nằm trong repo này. Nếu sau này có sao chép hoặc chỉnh sửa sát code của họ (ví dụ MultiHopKG, BSD-3-Clause) thì phải giữ nguyên thông báo giấy phép gốc.
+Giấy phép MIT không áp dụng cho dữ liệu và model của bên thứ ba. Repo không chứa các tài nguyên này; script tải chúng từ nguồn gốc khi chạy:
 
-## Ghi nhận
+| Tài nguyên | Giấy phép |
+|---|---|
+| [MetaQA](https://github.com/yuyuz/MetaQA) | Creative Commons Attribution 3.0 Unported |
+| [PathQuestion, PathQuestion-Large](https://github.com/zmtkeke/IRN) | Nguồn không ghi giấy phép |
+| [Qwen2.5-7B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ) | Apache-2.0 |
+| [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | MIT |
 
-- [salesforce/MultiHopKG](https://github.com/salesforce/MultiHopKG): tham khảo thiết kế cho suy luận đường đi bằng RL và reward shaping bằng ConvE
-- [yuyuz/MetaQA](https://github.com/yuyuz/MetaQA), [zmtkeke/IRN](https://github.com/zmtkeke/IRN): dữ liệu
-- Cấu trúc README dựa theo [Best-README-Template](https://github.com/othneildrew/Best-README-Template) và [mẫu research-code của Papers with Code](https://github.com/paperswithcode/releasing-research-code)
-
-## Tài liệu tham khảo
-
-```bibtex
-@inproceedings{li2026pprr,
-  title     = {Progressive Planning and Reinforced Reasoning: Large Language Model-Guided
-               Multi-hop Question Answering over Knowledge Graph},
-  author    = {Li, Xiang and Jiao, Runhai and Li, Ruifan and Wu, Dongnan and Qiao, Ruojiao and Liu, Lei},
-  booktitle = {Findings of the Association for Computational Linguistics: ACL 2026},
-  pages     = {22870--22884},
-  year      = {2026}
-}
-```
-
-- Lin et al., 2018. *Multi-Hop Knowledge Graph Reasoning with Reward Shaping.* EMNLP.
-- Saxena et al., 2020. *Improving Multi-hop Question Answering over Knowledge Graphs using Knowledge Base Embeddings.* ACL.
-- Zhang et al., 2018. *Variational Reasoning for Question Answering with Knowledge Graph.* AAAI. (MetaQA)
-- Zhou et al., 2018. *An Interpretable Reasoning Network for Multi-Relation Question Answering.* COLING. (PathQuestion)
-- Dettmers et al., 2018. *Convolutional 2D Knowledge Graph Embeddings.* AAAI. (ConvE)
+Bản dịch tiếng Việt của câu hỏi MetaQA là sản phẩm phái sinh từ MetaQA, nên theo giấy phép của MetaQA. ConvE và agent RL được tự cài đặt, có tham khảo thiết kế của [MultiHopKG](https://github.com/salesforce/MultiHopKG) (BSD-3-Clause) nhưng không sao chép mã nguồn.
 
 [⬆ Về đầu trang](#llm-guided-kgqa)

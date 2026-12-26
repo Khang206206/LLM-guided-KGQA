@@ -1,6 +1,6 @@
 # Related Work: hỏi đáp nhiều bước trên KG có LLM dẫn đường
 
-Tài liệu nền cho mục Related Work của báo cáo và cho việc chọn baseline.
+Tổng quan các phương pháp liên quan và số liệu đã công bố trên PQ, PQL, MetaQA.
 
 > **Quy ước số liệu.** Mọi con số đều kèm nguồn: **[PPRR-T1]** / **[PPRR-T3]** là Table 1 / Table 3 trong bài PPRR, **[tự báo cáo]** là số do chính tác giả công bố. Số trích từ bảng của bài khác có thể lệch so với bài gốc (xem [§5](#5-lưu-ý-khi-so-sánh-số-liệu)). Metric mặc định là **Hits@1 (%)**.
 
@@ -82,7 +82,7 @@ Ablation của PPRR [PPRR-T3]:
 
 - **CRF** (Zhang & Zhao, COLING 2025). Dùng LLM **tạo reward trung gian** và **chấm điểm hành động ứng viên**. Đây là tiền thân trực tiếp của PPRR.
   - Hạn chế, theo PPRR: hướng dẫn chỉ gián tiếp, chấm sau khi đã chọn hành động.
-  - Hạn chế, nhận xét của ta: nếu LLM được gọi trong vòng rollout thì chi phí train trên T4 rất lớn.
+  - Hạn chế, nhận xét của project này: nếu LLM được gọi trong vòng rollout thì chi phí train trên T4 rất lớn.
 - **PPRR** (Li et al., Findings ACL 2026). Bài tham khảo chính của project; ánh xạ sang code xem [docs/README.md](README.md).
   - LLM (GPT-4) tách câu hỏi thành câu hỏi con, và chỉ chạy lúc train.
   - Reward theo hop = cos(relation đã chọn, relation khớp nhất với câu hỏi con).
@@ -99,26 +99,20 @@ Ablation của PPRR [PPRR-T3]:
   
   Hai cách chia gần nhau nhưng không trùng, nên khi so sánh phải ghi rõ.
 - **Số chạy lại khác số tự báo cáo.** Số của các baseline lấy từ [PPRR-T1] là số trích lại; khi có thể nên đối chiếu với bài gốc.
-- **Điều kiện chạy khác nhau.** PPRR dùng GPT-4 và 2× A40, còn ta dùng Qwen2.5-7B và T4. Trong báo cáo nên tách hai nhóm số liệu: "chạy lại cùng điều kiện T4" và "số tham khảo từ bài báo".
+- **Điều kiện chạy khác nhau.** PPRR dùng GPT-4 và 2× A40, còn project này dùng Qwen2.5-7B và T4. Vì vậy số của bài báo chỉ để tham khảo, không so trực tiếp với kết quả của project.
 
 ---
 
-## 6. Baseline cho project
+## 6. So sánh trong project
 
-Mọi baseline chạy trong cùng điều kiện T4:
+Project so sánh các phương pháp chạy lại trong cùng điều kiện (cùng cách chia dữ liệu, cùng GPU T4):
 
-1. **LLM-only** (Qwen2.5-7B, không dùng KG): đã có `scripts/run_llm_only.py`. Cho thấy KG đóng góp bao nhiêu.
-2. **RL thuần** (nhóm B, kiểu MultiHopKG/SRN): chính là PPRR khi tắt cả câu hỏi con lẫn LEGAT.
-3. **Hai ablation** (nhóm C): bỏ tách câu hỏi con (w/o PP), bỏ LEGAT.
-4. **Model đầy đủ.**
+1. **LLM-only** (Qwen2.5-7B, không dùng KG).
+2. **RL-only** (nhóm B): agent chỉ nhận reward ở bước cuối.
+3. **RL+PP, khởi tạo ConvE** (nhóm C): mô hình chính.
+4. **Hai ablation** của mô hình chính: bỏ ConvE, thêm LEGAT.
 
----
-
-## 7. Việc cần làm với tài liệu này
-
-- [ ] Đọc kỹ CRF (COLING 2025): cách tạo reward bằng LLM, để làm rõ khác biệt so với PPRR.
-- [ ] Kiểm tra số liệu gốc (tự báo cáo) của SRN và ARN trên PQ/PQL; hiện số đang lấy từ [PPRR-T1].
-- [ ] Chuyển phần này thành văn xuôi cho mục Related Work của báo cáo.
+Kết quả nằm trong [README](../README.md#kết-quả) và [`results.md`](results.md).
 
 ---
 

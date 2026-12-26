@@ -1,6 +1,7 @@
 """Progressive-Planning reward (paper §3.2, Eq. 1-2, 14): per-hop reward from the planner's sub-questions.
 
-R_h = λ · cos(r_g, r_h),  r_g = argmax_r cos(sq_h, r)  (see reward.hop_reward, which this module vectorises).
+R_h = λ · cos(r_g, r_h). r_g is the relation the planner chose for the hop (guide="plan", the default config) or, as in the
+paper, argmax_r cos(sq_h, r) (guide="cosine"; see reward.hop_reward, which this module vectorises).
 Questions without a valid plan, and hops the plan does not have, get 0. λ decays with the number of
 questions (episodes) trained so far; see reward.lambda_at.
 """

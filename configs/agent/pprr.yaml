@@ -3,7 +3,7 @@ method: pprr-full
 dataset: metaqa-3hop
 kge_ckpt: ${OUTPUT_DIR}/kge/${dataset}/conve.pt
 subq_file: ${OUTPUT_DIR}/planner/${dataset}/subq_train.jsonl
-encoder: intfloat/multilingual-e5-small   # same encoder as the planner (multilingual, for Vietnamese later)
+encoder: intfloat/multilingual-e5-small   # same encoder as the planner (multilingual, so Vietnamese questions work too)
 encoder_query_prefix: "query: "
 encoder_passage_prefix: "passage: "
 

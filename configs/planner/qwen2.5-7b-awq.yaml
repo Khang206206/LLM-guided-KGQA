@@ -15,8 +15,8 @@ hf_batch_size: 8
 prompt: prompts/decompose.txt
 redecompose_prompt: prompts/redecompose.txt
 fewshot_dir: prompts/fewshot        # <family>.txt, family = dataset name before the first "-" (metaqa, pq, pql)
-# KG-alignment check (paper: tau = 0.6 with BERT); re-tune for the encoder below.
-# Multilingual so Vietnamese questions can be used later without retraining.
+# KG-alignment check (paper: tau = 0.6 with BERT; see tau below).
+# The encoder is multilingual so Vietnamese questions work without retraining.
 # NOTE: e5 cosines sit in ~0.70-0.92 even for wrong hops, so tau=0.6 filtered nothing;
 # on 200 questions per dataset the hop-level AUC 0.58 < 0.7, so tau = 0 and the plan check is structural only.
 encoder: intfloat/multilingual-e5-small
