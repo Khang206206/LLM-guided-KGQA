@@ -7,9 +7,9 @@ Bảng Hits@1 chính nằm trong [README](../README.md#kết-quả). Mọi số 
 | Phương pháp | PQ | PQL | MetaQA 1-hop | MetaQA 2-hop | MetaQA 3-hop |
 |---|---|---|---|---|---|
 | LLM-only | 16.57 | 10.42 | 11.34 | 9.13 | 13.92 |
-| RL-only | 89.29 ± 2.99 | 86.21 ± 2.20 | 97.82 ± 0.22 | 92.18 ± 0.07 | 88.93 ± 0.28 |
+| RL-only | 89.29 ± 2.99 | 86.21 ± 2.19 | 97.82 ± 0.22 | 92.18 ± 0.07 | 88.93 ± 0.27 |
 | **RL+PP, khởi tạo ConvE** | 91.43 ± 0.81 | 91.67 ± 1.09 | 95.94 ± 3.53 | 93.23 ± 0.41 | 92.32 ± 0.09 |
-| Bỏ ConvE | 89.70 ± 1.56 | 91.79 ± 0.66 | 97.55 ± 0.46 | 93.27 ± 0.04 | 91.61 ± 0.30 |
+| Bỏ ConvE | 89.70 ± 1.56 | 91.79 ± 0.66 | 97.54 ± 0.46 | 93.27 ± 0.03 | 91.61 ± 0.29 |
 | Thêm LEGAT | 91.51 ± 1.69 | 90.36 ± 0.74 | 93.88 ± 3.61 | 93.33 ± 0.28 | 92.17 ± 0.32 |
 
 F1 1-hop của RL+PP dao động lớn vì seed 0 hay đi `written_by → written_by_inv → written_by`. Đường này trả thêm những người cùng viết phim khác, nên F1 giảm trong khi Hits@1 gần như không đổi.
@@ -18,10 +18,10 @@ F1 1-hop của RL+PP dao động lớn vì seed 0 hay đi `written_by → writte
 
 | Phương pháp | PQ 2-hop | PQ 3-hop | PQL 2-hop | PQL 3-hop |
 |---|---|---|---|---|
-| LLM-only | 18.52 | 16.44 | 11.87 | 9.62 |
-| RL-only | 90.05 ± 5.00 | 90.45 ± 2.50 | 91.87 ± 1.09 | 83.98 ± 2.78 |
+| LLM-only | 18.52 | 16.44 | 11.88 | 9.62 |
+| RL-only | 90.05 ± 4.99 | 90.45 ± 2.50 | 91.88 ± 1.08 | 83.97 ± 2.78 |
 | **RL+PP, khởi tạo ConvE** | 88.66 ± 1.51 | 93.46 ± 0.33 | 94.17 ± 1.30 | 88.46 ± 0.96 |
-| Bỏ ConvE | 91.10 ± 1.57 | 90.39 ± 1.39 | 94.79 ± 0.73 | 87.82 ± 0.55 |
+| Bỏ ConvE | 91.10 ± 1.57 | 90.38 ± 1.39 | 94.79 ± 0.72 | 87.82 ± 0.56 |
 | Thêm LEGAT | 89.01 ± 1.39 | 93.27 ± 1.50 | 92.29 ± 0.36 | 88.14 ± 2.42 |
 
 ## Câu hỏi tiếng Việt
@@ -43,7 +43,7 @@ F1 1-hop của RL+PP dao động lớn vì seed 0 hay đi `written_by → writte
 |---|---|---|---|
 | LLM-only | 8.05 | 6.05 | 9.36 |
 | RL-only | 90.05 ± 6.33 | 49.30 ± 1.07 | 26.11 ± 2.46 |
-| **RL+PP, khởi tạo ConvE** | 94.37 ± 0.91 | 64.96 ± 1.11 | 44.28 ± 10.46 |
+| **RL+PP, khởi tạo ConvE** | 94.37 ± 0.90 | 64.96 ± 1.11 | 44.28 ± 10.47 |
 | Bỏ ConvE | 87.96 ± 6.90 | 61.23 ± 2.98 | 35.04 ± 4.61 |
 
 ## Planner trên câu hỏi tiếng Anh và tiếng Việt
