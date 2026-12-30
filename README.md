@@ -1,4 +1,4 @@
-# LLM-guided KGQA
+# LM42 - LLM-guided KGQA
 
 **Hỏi đáp nhiều bước trên đồ thị tri thức với sự dẫn đường của mô hình ngôn ngữ lớn**
 *(Multi-Step Question Answering on Knowledge Graphs Guided by Large Language Models)*
@@ -34,7 +34,8 @@ LLM lập kế hoạch suy luận, còn agent học tăng cường (RL) đi trê
    - [Đánh giá](#6-đánh-giá)
 6. [Kết quả](#kết-quả)
    - [Tái lập kết quả](#tái-lập-kết-quả)
-7. [Giấy phép](#giấy-phép)
+   - [Notebook trên Kaggle](#notebook-trên-kaggle)
+7. [Thành viên](#thành-viên)
 
 ---
 
@@ -70,8 +71,8 @@ Thiết kế dựa trên **PPRR** ([Li et al., Findings of ACL 2026](https://acl
 
 Phương pháp gồm bốn phần:
 
-1. **Lập kế hoạch dần dần (progressive planning).** LLM tách mỗi câu hỏi train thành các câu hỏi con, mỗi câu ứng với một hop. Ở mỗi hop, agent được thưởng nếu relation nó chọn khớp với câu hỏi con tương ứng.
-2. **Suy luận tăng cường (reinforced reasoning).** Agent được train bằng REINFORCE trên KG. Embedding thực thể và relation được khởi tạo từ ConvE train trên toàn bộ triple của KG.
+1. **Lập kế hoạch dần dần (progressive planning).** Với mỗi câu hỏi train, LLM chọn một relation có thật trong KG và viết một câu hỏi con cho từng hop. Reward ở mỗi hop là độ tương đồng cosine giữa relation agent đi và relation trong kế hoạch, trừ đi cosine trung bình của relation trong kế hoạch với mọi relation. Câu hỏi không có kế hoạch hợp lệ chỉ nhận reward cuối. Câu hỏi con chỉ dùng để train LEGAT.
+2. **Suy luận tăng cường (reinforced reasoning).** Agent được train bằng REINFORCE trên KG, với reward cuối là 1 nếu dừng ở đáp án đúng và 0 nếu sai. Embedding thực thể và relation được khởi tạo từ ConvE train trên toàn bộ triple của KG.
 3. **Lookahead theo cấu trúc (LEGAT), chỉ dùng trong ablation.** Policy chấm điểm mỗi hành động theo mức độ hứa hẹn của *các hop tiếp theo* từ đó. LEGAT không cải thiện kết quả nên không nằm trong mô hình chính.
 4. **Không cần LLM khi suy luận.** LLM chỉ chạy một lần, offline, và kết quả được lưu lại. Lúc test chỉ chạy agent, nên rất nhanh.
 
@@ -82,6 +83,8 @@ Phương pháp gồm bốn phần:
 | Planner | GPT-4 (API) | **Qwen2.5-7B-Instruct**, 4-bit, chạy local trên T4 |
 | Encoder văn bản | BERT | **multilingual-e5-small** (đa ngôn ngữ, dùng được cho câu hỏi tiếng Việt; τ = 0, kế hoạch được kiểm tra theo cấu trúc) |
 | Cách lập kế hoạch | Chỉ tách câu hỏi con | Mỗi hop LLM **chọn relation** từ danh sách relation có thật trong KG ở hop đó, được biết số hop và có few-shot |
+| Reward theo hop | So với relation suy ra từ câu hỏi con | So với **relation planner chọn**, trừ cosine trung bình |
+| LEGAT | Có trong mô hình chính | Chỉ dùng trong ablation |
 | Dataset | WebQSP, PQ, PQL, MetaQA | **MetaQA, PQ, PQL** |
 | Phần cứng | 2× NVIDIA A40 | 2× T4 (Kaggle) / 1× T4 16 GB (Colab) |
 
@@ -98,7 +101,7 @@ Phương pháp gồm bốn phần:
 | Môi trường chạy | Kaggle Notebooks (ưu tiên) / Google Colab |
 | Kiểm thử | pytest |
 
-[⬆ Về đầu trang](#llm-guided-kgqa)
+[⬆ Về đầu trang](#lm42---llm-guided-kgqa)
 
 ---
 
@@ -129,7 +132,7 @@ Kết quả của planner được lưu riêng trong `outputs/planner/<subset>/s
 
 Dữ liệu không được commit lên git. Chi tiết xem [`data/README.md`](data/README.md).
 
-[⬆ Về đầu trang](#llm-guided-kgqa)
+[⬆ Về đầu trang](#lm42---llm-guided-kgqa)
 
 ---
 
@@ -177,7 +180,7 @@ LLM-guided-KGQA/
 
 > **Nguyên tắc:** mọi logic nằm trong `src/`, notebook chỉ điều phối. Sửa code ở máy, push lên, rồi notebook tự `git pull` để dùng bản mới.
 
-[⬆ Về đầu trang](#llm-guided-kgqa)
+[⬆ Về đầu trang](#lm42---llm-guided-kgqa)
 
 ---
 
@@ -230,7 +233,7 @@ Cell đầu tiên của mỗi notebook tự làm các việc sau:
 | `09_rl_pp_conve` | **Mô hình chính**: `rl+pp` khởi tạo từ ConvE: train ConvE (100% triple), agent 3 seed × 3 dataset, chấm test, đóng gói zip |
 | `10_pprr_full_conve` | Thêm LEGAT vào `rl+pp` + ConvE: 3 seed × 3 tập, chấm test, so với notebook 09 |
 
-[⬆ Về đầu trang](#llm-guided-kgqa)
+[⬆ Về đầu trang](#lm42---llm-guided-kgqa)
 
 ---
 
@@ -330,7 +333,7 @@ python scripts/evaluate.py --dataset pq-mix --split test \
 - **`--only-predicted`:** chỉ chấm các câu có dự đoán. Dùng khi chạy trên mẫu; nếu không, câu thiếu dự đoán bị tính là sai.
 - **Bảng kết quả:** mỗi lần chạy có ghi log sẽ thêm các dòng (tổng + từng hop) vào `outputs/results.csv`.
 
-[⬆ Về đầu trang](#llm-guided-kgqa)
+[⬆ Về đầu trang](#lm42---llm-guided-kgqa)
 
 ---
 
@@ -374,23 +377,29 @@ Checkpoint, kế hoạch của planner, bản dịch tiếng Việt và file d�
 
 Train trên GPU không tất định hoàn toàn, nên chạy lại cùng seed có thể cho số hơi khác.
 
-[⬆ Về đầu trang](#llm-guided-kgqa)
+### Notebook trên Kaggle
+
+Các lần chạy cho ra kết quả ở trên, kèm log:
+
+| Nội dung | Link Kaggle | Notebook trong repo |
+|---|---|---|
+| LLM planner | [PQ và PQL (version 4)](https://www.kaggle.com/code/minhkhangtrnphc/kgqa-llm-planner?scriptVersionId=379382704), [MetaQA-30k (version 5)](https://www.kaggle.com/code/minhkhangtrnphc/kgqa-llm-planner?scriptVersionId=379621469) | `03_llm_decomposition` |
+| LLM-only trên câu hỏi tiếng Anh | [version 1](https://www.kaggle.com/code/minhkhangtrnphc/kgqa-llm-only-baseline?scriptVersionId=378296052) | `06_baselines_llm` |
+| Train agent không dùng ConvE | [RL-only (version 5)](https://www.kaggle.com/code/nganguyen1978/kgqa-rl-agents-without-conve?scriptVersionId=384486977), [RL+PP (version 9)](https://www.kaggle.com/code/nganguyen1978/kgqa-rl-agents-without-conve?scriptVersionId=385290185) | `05_rl_without_conve` |
+| RL+PP khởi tạo ConvE (mô hình chính) | [version 1](https://www.kaggle.com/code/nganguyen1978/kgqa-rl-pp-with-conve-main?scriptVersionId=387447216) | `09_rl_pp_conve` |
+| Thêm LEGAT vào mô hình chính | [version 2](https://www.kaggle.com/code/minhkhangtrnphc/kgqa-rl-pp-with-conve-and-legat?scriptVersionId=387857403) | `10_pprr_full_conve` |
+| Bản dịch tiếng Việt ban đầu | [version 1](https://www.kaggle.com/code/phchatrn/kgqa-vietnamese-translation?scriptVersionId=382638021) | `07_translate_vi` |
+| Chấm test RL-only và câu hỏi tiếng Việt | [version 1](https://www.kaggle.com/code/minhkhangtrnphc/kgqa-rl-only-and-vietnamese-tests?scriptVersionId=387492765) | `08_eval_test_vi` |
+
+[⬆ Về đầu trang](#lm42---llm-guided-kgqa)
 
 ---
 
-## Giấy phép
+## Thành viên
 
-Mã nguồn trong repo phát hành theo **giấy phép MIT**, xem [`LICENSE`](LICENSE). Bạn được dùng, sửa và phân phối lại, kể cả cho mục đích thương mại, miễn là giữ nguyên thông báo bản quyền và nội dung giấy phép.
-
-Giấy phép MIT không áp dụng cho dữ liệu và model của bên thứ ba. Repo không chứa các tài nguyên này; script tải chúng từ nguồn gốc khi chạy:
-
-| Tài nguyên | Giấy phép |
+| Họ tên | MSSV |
 |---|---|
-| [MetaQA](https://github.com/yuyuz/MetaQA) | Creative Commons Attribution 3.0 Unported |
-| [PathQuestion, PathQuestion-Large](https://github.com/zmtkeke/IRN) | Nguồn không ghi giấy phép |
-| [Qwen2.5-7B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ) | Apache-2.0 |
-| [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | MIT |
+| Trần Phước Minh Khang | 24122036 |
+| Ngô Thanh Tùng | 24122056 |
 
-Bản dịch tiếng Việt của câu hỏi MetaQA là sản phẩm phái sinh từ MetaQA, nên theo giấy phép của MetaQA. ConvE và agent RL được tự cài đặt, có tham khảo thiết kế của [MultiHopKG](https://github.com/salesforce/MultiHopKG) (BSD-3-Clause) nhưng không sao chép mã nguồn.
-
-[⬆ Về đầu trang](#llm-guided-kgqa)
+[⬆ Về đầu trang](#lm42---llm-guided-kgqa)
