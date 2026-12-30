@@ -114,3 +114,12 @@ def test_pprr_conve_config_differs_from_rl_pp_conve_only_by_legat():
     cfg = load_config("configs/agent/pprr_conve.yaml", dataset="metaqa-30k")
     assert {k for k in cfg if cfg[k] != main[k]} == {"method", "use_legat"}
     assert cfg["method"] == "pprr-full+conve" and cfg["use_legat"] is True
+
+
+def test_rl_only_conve_config_adds_only_the_init_to_rl_only_and_drops_only_pp_from_main():
+    cfg = load_config("configs/agent/rl_only_conve.yaml", dataset="metaqa-30k")
+    base = load_config("configs/agent/rl_only.yaml", dataset="metaqa-30k")
+    main = load_config("configs/agent/rl_pp_conve.yaml", dataset="metaqa-30k")
+    assert {k for k in cfg if cfg[k] != base[k]} == {"method", "use_kge_init", "kge_ckpt"}
+    assert {k for k in cfg if cfg[k] != main[k]} == {"method", "use_planner_reward"}
+    assert cfg["method"] == "rl-only+conve" and cfg["use_kge_init"] is True and cfg["use_soft_reward"] is False

@@ -5,13 +5,14 @@ Agent nhận câu hỏi và thực thể chủ đề, đi 3 bước trên KG và
 | Tên trong kết quả | Config | Reward theo hop (PP) | Khởi tạo ConvE | LEGAT |
 |---|---|---|---|---|
 | `rl-only` | `rl_only.yaml` | – | – | – |
+| `rl-only+conve` | `rl_only_conve.yaml` | – | ✓ | – |
 | `rl+pp` | `ablation_no_legat.yaml` | ✓ | – | – |
 | **`rl+pp+conve`** (mô hình chính) | `rl_pp_conve.yaml` | ✓ | ✓ | – |
 | `pprr-full+conve` | `pprr_conve.yaml` | ✓ | ✓ | ✓ |
 | `pprr-full` | `pprr.yaml` | ✓ | – | ✓ |
 | `rl+legat` | `ablation_no_pp.yaml` | – | – | ✓ |
 
-Bốn dòng đầu có trong bảng kết quả. Mọi config kế thừa siêu tham số từ `configs/agent/pprr.yaml`.
+`rl-only`, `rl+pp`, `rl+pp+conve` và `pprr-full+conve` có trong bảng kết quả. Mọi config kế thừa siêu tham số từ `configs/agent/pprr.yaml`.
 
 ## 1. Môi trường (`env.py`)
 

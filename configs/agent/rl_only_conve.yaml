@@ -1,0 +1,5 @@
+# RL-only from the same ConvE init as rl_pp_conve.yaml, so the two differ only by the per-hop planner reward.
+base: configs/agent/rl_only.yaml
+method: rl-only+conve
+use_kge_init: true
+kge_ckpt: ${OUTPUT_DIR}/kge/${dataset}/conve-all-triples.pt
