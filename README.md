@@ -144,7 +144,7 @@ LLM-guided-KGQA/
 │   ├── data/                   #   metaqa.yaml, pathquestion.yaml
 │   ├── kge/                    #   conve.yaml
 │   ├── planner/                #   qwen2.5-7b-awq.yaml  (backend auto|vllm|hf, τ, số lần thử lại)
-│   └── agent/                  #   rl_only, rl_pp_conve (mô hình chính), pprr_conve (thêm LEGAT), …
+│   └── agent/                  #   rl_only, rl_only_conve (RL-only + ConvE), rl_pp_conve (mô hình chính), pprr_conve (thêm LEGAT), …
 ├── prompts/                    # decompose, redecompose, llm_only, translate_vi; fewshot/
 ├── scripts/                    # các lệnh chạy (notebook gọi các script này)
 │   ├── download_data.sh
@@ -171,7 +171,7 @@ LLM-guided-KGQA/
 │   ├── agent/                  #   môi trường, policy, LEGAT, reward
 │   ├── baselines/              #   LLM-only
 │   └── utils/                  #   đường dẫn, seed, thông tin GPU
-├── notebooks/                  # notebook "mỏng" cho Kaggle/Colab: 00_setup_env … 10_pprr_full_conve
+├── notebooks/                  # notebook "mỏng" cho Kaggle/Colab: 00_setup_env … 11_rl_only_conve
 ├── tests/                      # unit test chạy trên CPU
 ├── docs/                       # thiết kế agent, kết quả chi tiết, đối chiếu bài báo ↔ code, related work
 ├── data/                       # (gitignore) raw/ và processed/
@@ -232,6 +232,7 @@ Cell đầu tiên của mỗi notebook tự làm các việc sau:
 | `08_eval_test_vi` | Chấm test RL-only 3 seed; chấm LLM-only, RL-only và planner trên câu hỏi tiếng Việt |
 | `09_rl_pp_conve` | **Mô hình chính**: `rl+pp` khởi tạo từ ConvE: train ConvE (100% triple), agent 3 seed × 3 dataset, chấm test, đóng gói zip |
 | `10_pprr_full_conve` | Thêm LEGAT vào `rl+pp` + ConvE: 3 seed × 3 tập, chấm test, so với notebook 09 |
+| `11_rl_only_conve` | RL-only khởi tạo từ ConvE, không có reward theo hop: 3 seed × 3 tập, chấm test tiếng Anh và tiếng Việt, so với notebook 09 |
 
 [⬆ Về đầu trang](#lm42---llm-guided-kgqa)
 
@@ -285,13 +286,13 @@ python scripts/train_agent.py --config configs/agent/rl_pp_conve.yaml --dataset 
 # baseline RL-only (reward 0/1) -> outputs/agent/<dataset>/rl-only/seed<k>/{last,best}.pt
 python scripts/train_agent.py --dataset pq-mix --seed 0
 python scripts/train_agent.py --dataset pq-mix --steps 10 --seed 0   # chạy thử
-# ConvE (khởi tạo embedding + reward cuối mềm): --kge 1 (cần outputs/kge/<dataset>/conve.pt); mặc định tắt; rl_pp_conve.yaml và pprr_conve.yaml chỉ bật phần khởi tạo embedding
+# ConvE (khởi tạo embedding + reward cuối mềm): --kge 1 (cần outputs/kge/<dataset>/conve.pt); mặc định tắt; rl_only_conve.yaml, rl_pp_conve.yaml và pprr_conve.yaml chỉ bật phần khởi tạo embedding
 python scripts/train_agent.py --dataset pq-mix --seed 0 --kge 1
 ```
 
 - `configs/kge/conve.yaml` có mục `datasets:` để đặt riêng cho từng dataset (PQ/PQL dùng batch 128, patience 40 vì KG nhỏ).
 - `best.pt` được chọn theo **dev Hits@1**; mỗi lần train ghi một dòng `split=dev` vào `outputs/results.csv`.
-- Chọn biến thể bằng `--config`: `configs/agent/pprr.yaml` (đầy đủ), `ablation_no_pp.yaml` (RL + LEGAT), `ablation_no_legat.yaml` (RL + PP), `rl_pp_conve.yaml` (RL + PP, khởi tạo từ ConvE), `pprr_conve.yaml` (đầy đủ, khởi tạo từ ConvE), `rl_only.yaml` (mặc định). Mọi biến thể có PP (tất cả trừ `rl_only` và `ablation_no_pp`) cần `outputs/planner/<dataset>/subq_train.jsonl`.
+- Chọn biến thể bằng `--config`: `configs/agent/pprr.yaml` (đầy đủ), `ablation_no_pp.yaml` (RL + LEGAT), `ablation_no_legat.yaml` (RL + PP), `rl_pp_conve.yaml` (RL + PP, khởi tạo từ ConvE), `pprr_conve.yaml` (đầy đủ, khởi tạo từ ConvE), `rl_only_conve.yaml` (RL-only, khởi tạo từ ConvE), `rl_only.yaml` (mặc định). Mọi biến thể có PP (tất cả trừ `rl_only`, `rl_only_conve` và `ablation_no_pp`) cần `outputs/planner/<dataset>/subq_train.jsonl`.
 - Chấm test từ checkpoint: `python scripts/eval_agent.py --ckpt outputs/agent/pq-mix/rl+pp+conve/seed0/best.pt --dataset pq-mix --method rl+pp+conve --seed 0`.
 
 ### 5. Câu hỏi tiếng Việt
