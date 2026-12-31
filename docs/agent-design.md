@@ -12,7 +12,7 @@ Agent nhận câu hỏi và thực thể chủ đề, đi 3 bước trên KG và
 | `pprr-full` | `pprr.yaml` | ✓ | – | ✓ |
 | `rl+legat` | `ablation_no_pp.yaml` | – | – | ✓ |
 
-`rl-only`, `rl+pp`, `rl+pp+conve` và `pprr-full+conve` có trong bảng kết quả. Mọi config kế thừa siêu tham số từ `configs/agent/pprr.yaml`.
+`rl-only`, `rl-only+conve`, `rl+pp`, `rl+pp+conve` và `pprr-full+conve` có trong bảng kết quả. Mọi config kế thừa siêu tham số từ `configs/agent/pprr.yaml`.
 
 ## 1. Môi trường (`env.py`)
 

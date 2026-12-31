@@ -346,11 +346,14 @@ Hits@1 (%) trên tập test, trung bình ± độ lệch chuẩn của 3 seed:
 |---|---|---|---|---|---|
 | LLM-only (Qwen2.5-7B, không dùng KG)¹ | 17.00 | 10.98 | 15.00 | 10.60 | 27.40 |
 | RL-only | 90.34 ± 2.72 | 88.76 ± 0.95 | 96.65 ± 0.19 | 87.38 ± 0.26 | 87.25 ± 0.55 |
+| RL-only, khởi tạo ConvE | 91.65 ± 1.55 | 91.79 ± 0.44 | 96.59 ± 0.29 | 89.42 ± 0.39 | 89.29 ± 0.12 |
 | **RL+PP, khởi tạo ConvE (mô hình chính)** | **92.17 ± 0.57** | 91.92 ± 1.09 | 96.77 ± 0.18 | **89.94 ± 0.15** | **89.30 ± 0.47** |
 | Ablation: bỏ ConvE | 90.58 ± 1.43 | **92.05 ± 0.66** | **96.84 ± 0.08** | 88.02 ± 0.05 | 87.36 ± 0.41 |
 | Ablation: thêm LEGAT | 92.12 ± 1.46 | 90.66 ± 0.79 | 96.43 ± 0.56 | 89.78 ± 0.02 | 89.02 ± 0.42 |
 
 ¹ Một lần chạy trên mẫu 500 câu mỗi tập; PQL dùng đủ 264 câu.
+
+Riêng ConvE đã mang lại phần lớn mức tăng Hits@1 so với RL-only. Khi cả hai agent đều khởi tạo từ ConvE, reward theo hop chỉ tăng Hits@1 rõ ở MetaQA 2-hop (+0.52), nhưng tăng F1 ở PQL (+1.64), MetaQA 2-hop (+0.96) và 3-hop (+2.03).
 
 Hits@1 (%) trên cùng 500 câu MetaQA mỗi hop, câu hỏi tiếng Anh (EN) và bản dịch tiếng Việt (VI):
 
@@ -374,6 +377,7 @@ Checkpoint, kế hoạch của planner, bản dịch tiếng Việt và file d�
 | RL-only (test), bảng tiếng Việt của LLM-only và RL-only | `08_eval_test_vi` | `agent-rl-only-3seed.zip`, `metaqa-vi-translate.zip` |
 | RL+PP khởi tạo ConvE, bỏ ConvE (test) | `09_rl_pp_conve` | `planner-subq-train.zip`, `agent-rl-pp-3seed.zip` |
 | Thêm LEGAT | `10_pprr_full_conve` | `planner-subq-train.zip`, `conve-all-triples.zip`, `agent-rl-pp-conve-3seed.zip` |
+| RL-only khởi tạo ConvE (tiếng Anh và tiếng Việt) | `11_rl_only_conve` | `conve-all-triples.zip`, `metaqa-vi-translate.zip`, `agent-rl-pp-conve-3seed.zip` |
 | RL+PP trên tiếng Việt | lệnh ở mục [Câu hỏi tiếng Việt](#5-câu-hỏi-tiếng-việt) | `agent-rl-pp-conve-3seed.zip`, `metaqa-vi-translate.zip` |
 
 Train trên GPU không tất định hoàn toàn, nên chạy lại cùng seed có thể cho số hơi khác.
@@ -389,6 +393,7 @@ Các lần chạy cho ra kết quả ở trên, kèm log:
 | Train agent không dùng ConvE | [RL-only (version 5)](https://www.kaggle.com/code/nganguyen1978/kgqa-rl-agents-without-conve?scriptVersionId=384486977), [RL+PP (version 9)](https://www.kaggle.com/code/nganguyen1978/kgqa-rl-agents-without-conve?scriptVersionId=385290185) | `05_rl_without_conve` |
 | RL+PP khởi tạo ConvE (mô hình chính) | [version 1](https://www.kaggle.com/code/nganguyen1978/kgqa-rl-pp-with-conve-main?scriptVersionId=387447216) | `09_rl_pp_conve` |
 | Thêm LEGAT vào mô hình chính | [version 2](https://www.kaggle.com/code/minhkhangtrnphc/kgqa-rl-pp-with-conve-and-legat?scriptVersionId=387857403) | `10_pprr_full_conve` |
+| RL-only khởi tạo ConvE | [version 1](https://www.kaggle.com/code/minhkhangtrnphc/kgqa-rl-only-with-conve?scriptVersionId=390586247) | `11_rl_only_conve` |
 | Bản dịch tiếng Việt ban đầu | [version 1](https://www.kaggle.com/code/phchatrn/kgqa-vietnamese-translation?scriptVersionId=382638021) | `07_translate_vi` |
 | Chấm test RL-only và câu hỏi tiếng Việt | [version 1](https://www.kaggle.com/code/minhkhangtrnphc/kgqa-rl-only-and-vietnamese-tests?scriptVersionId=387492765) | `08_eval_test_vi` |
 
