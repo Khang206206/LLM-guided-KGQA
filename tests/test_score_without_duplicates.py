@@ -29,8 +29,17 @@ def test_scores_drop_only_questions_seen_in_train(tmp_path, monkeypatch, capsys)
 
     swd.main(Namespace(dataset="toy", methods=None))
     out = capsys.readouterr().out
-    assert "2 test questions, 1 also in train, 1 kept" in out
+    assert "toy: all 2, no duplicates 1\n" in out  # no gold paths, so no unseen-path column
     assert "| m | 2 | 75.00 ± 35.36 | 50.00 ± 70.71 | 75.00 ± 35.36 | 50.00 ± 70.71 |" in out
+
+
+def test_unseen_path_needs_a_new_pair_of_topic_entity_and_gold_path():
+    def ex(id, topic, path):
+        return QAExample(id=id, question=id, topic_entity=topic, answers=["x"], hops=len(path), gold_path=path)
+
+    train = [ex("tr", "t", ["r1", "r2"])]
+    test = [ex("same", "t", ["r1", "r2"]), ex("topic", "u", ["r1", "r2"]), ex("path", "t", ["r1", "r3"])]
+    assert [e.id for e in swd.drop_seen_paths(test, train)] == ["topic", "path"]
 
 
 def test_missing_predictions_stop_with_a_message(tmp_path, monkeypatch):

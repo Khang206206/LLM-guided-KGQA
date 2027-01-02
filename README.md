@@ -160,7 +160,7 @@ LLM-guided-KGQA/
 │   ├── eval_agent.py           #   chấm checkpoint của agent trên tập test
 │   ├── planner_stats.py        #   chất lượng planner, so sánh tiếng Anh và tiếng Việt
 │   ├── evaluate.py             #   chấm một file prediction
-│   └── score_without_duplicates.py  # chấm lại test sau khi bỏ câu trùng với tập train
+│   └── score_without_duplicates.py  # chấm lại test khi bỏ câu trùng hoặc đường đi đã có trong tập train
 ├── src/kgqa/                   # package Python chính
 │   ├── config.py               #   nạp YAML
 │   ├── metrics.py              #   Hits@1, F1, tách theo số hop
@@ -333,7 +333,7 @@ python scripts/evaluate.py --dataset pq-mix --split test \
 - **So khớp tên:** tên entity được chuẩn hóa trước khi so khớp (chữ hoa/thường, `_` hay dấu cách, dấu câu), nên câu trả lời tự do của LLM vẫn chấm được với tên trong KG.
 - **Tách theo số hop:** điểm được báo riêng cho từng số hop.
 - **`--only-predicted`:** chỉ chấm các câu có dự đoán. Dùng khi chạy trên mẫu; nếu không, câu thiếu dự đoán bị tính là sai.
-- **Câu trùng giữa train và test:** `python scripts/score_without_duplicates.py --dataset pql-mix` chấm lại các dự đoán đã có sau khi bỏ câu test trùng với tập train; kết quả ở [docs/results.md](docs/results.md#pql-khi-bỏ-câu-test-trùng-với-tập-train).
+- **Câu trùng giữa train và test:** `python scripts/score_without_duplicates.py --dataset pql-mix` chấm lại các dự đoán đã có sau khi bỏ câu test trùng với tập train, và trên các câu có đường đi chưa gặp khi train; kết quả ở [docs/results.md](docs/results.md#pql-khi-bỏ-câu-test-trùng-với-tập-train).
 - **Bảng kết quả:** mỗi lần chạy có ghi log sẽ thêm các dòng (tổng + từng hop) vào `outputs/results.csv`.
 
 [⬆ Về đầu trang](#lm42---llm-guided-kgqa)
