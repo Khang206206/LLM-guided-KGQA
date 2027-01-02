@@ -40,6 +40,20 @@ PQL gốc có 2.625 câu hỏi nhưng chỉ 2.114 câu khác nhau, nên sau khi 
 
 Tính lại bằng `python scripts/score_without_duplicates.py --dataset pql-mix`, sau khi giải nén các file prediction của agent vào `outputs/`.
 
+## PQ và PQL trên câu test có đường đi chưa gặp khi train
+
+PQ và PQL được chia theo câu hỏi, nên 87% câu test PQ và 56% câu test PQL có cùng topic entity và chuỗi relation gốc với một câu train, thường chỉ khác cách diễn đạt. Bảng dưới chấm lại các dự đoán đã có trên những câu còn lại: 90 câu PQ và 115 câu PQL.
+
+| Phương pháp | PQ, Hits@1 | PQ, F1 | PQL, Hits@1 | PQL, F1 |
+|---|---|---|---|---|
+| RL-only | 82.59 ± 1.70 | 82.59 ± 1.70 | 83.48 ± 0.87 | 81.91 ± 2.19 |
+| RL-only, khởi tạo ConvE | 85.93 ± 1.70 | 85.68 ± 1.30 | 86.09 ± 0.87 | 85.35 ± 0.55 |
+| **RL+PP, khởi tạo ConvE** | 85.56 ± 4.84 | 85.56 ± 4.84 | 86.96 ± 0.87 | 86.96 ± 0.87 |
+| Bỏ ConvE | 80.37 ± 3.39 | 80.37 ± 3.39 | 87.25 ± 0.50 | 87.25 ± 0.50 |
+| Thêm LEGAT | 86.30 ± 2.31 | 86.30 ± 2.31 | 85.80 ± 1.33 | 85.80 ± 1.33 |
+
+Tính lại bằng cùng script, với `--dataset pq-mix` và `--dataset pql-mix` (cột `unseen path`).
+
 ## Tỷ lệ đi đúng chuỗi relation gốc
 
 Phần trăm câu test mà đường đi của đáp án đứng đầu trùng với chuỗi relation gốc (bỏ qua `NO_OP`), trung bình 3 seed. MetaQA không có chuỗi relation gốc.
