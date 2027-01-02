@@ -26,6 +26,20 @@ F1 1-hop của RL+PP dao động lớn vì seed 0 hay đi `written_by → writte
 | Bỏ ConvE | 91.10 ± 1.57 | 90.38 ± 1.39 | 94.79 ± 0.72 | 87.82 ± 0.56 |
 | Thêm LEGAT | 89.01 ± 1.39 | 93.27 ± 1.50 | 92.29 ± 0.36 | 88.14 ± 2.42 |
 
+## PQL khi bỏ câu test trùng với tập train
+
+PQL gốc có 2.625 câu hỏi nhưng chỉ 2.114 câu khác nhau, nên sau khi chia 8:1:1 có 57/264 câu test trùng nguyên văn với câu train. Bảng dưới chấm lại các dự đoán đã có trên 207 câu còn lại; agent không được train lại. PQ không có câu test nào trùng với tập train.
+
+| Phương pháp | Hits@1, đủ 264 câu | Hits@1, 207 câu không trùng | F1, 207 câu không trùng |
+|---|---|---|---|
+| RL-only | 88.76 ± 0.95 | 88.73 ± 0.74 | 86.86 ± 1.91 |
+| RL-only, khởi tạo ConvE | 91.79 ± 0.44 | 90.66 ± 0.28 | 89.76 ± 0.65 |
+| **RL+PP, khởi tạo ConvE** | 91.92 ± 1.09 | 90.98 ± 1.12 | 90.66 ± 1.12 |
+| Bỏ ConvE | 92.05 ± 0.66 | 91.14 ± 0.56 | 90.82 ± 0.56 |
+| Thêm LEGAT | 90.66 ± 0.79 | 89.86 ± 0.48 | 89.48 ± 0.41 |
+
+Tính lại bằng `python scripts/score_without_duplicates.py --dataset pql-mix`, sau khi giải nén các file prediction của agent vào `outputs/`.
+
 ## Tỷ lệ đi đúng chuỗi relation gốc
 
 Phần trăm câu test mà đường đi của đáp án đứng đầu trùng với chuỗi relation gốc (bỏ qua `NO_OP`), trung bình 3 seed. MetaQA không có chuỗi relation gốc.
